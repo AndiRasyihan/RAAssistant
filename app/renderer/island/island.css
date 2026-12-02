@@ -36,6 +36,9 @@ body.mode-browser #compact, body.mode-browser #privacyDots { opacity: 0; }
    otherwise redraw every frame for an invisible marquee / mascot / equalizer. */
 body:is(.mode-shrink, .mode-peek, .mode-browser):not(.expanded):not(.toasting) #compact *,
 body:is(.mode-hidden, .mode-fullscreen, .asleep) * { animation-play-state: paused !important; }
+/* Collapsed panels, inactive tabs and an idle toast box are invisible but still hold marquees/spinners. */
+body:not(.expanded) #expanded *, .pane:not(.on) *, body:not(.toasting) #toast *, body:is(.expanded, .toasting, .osd) #compact *,
+body:is(.mode-shrink, .mode-peek, .mode-browser):not(.expanded):not(.toasting) #island { animation-play-state: paused !important; }
 body.expanded #island { --w: 620px; --h: var(--eh, 340px); border-radius: 26px; }
 body.notch.expanded #island { border-radius: 0 0 26px 26px; }
 

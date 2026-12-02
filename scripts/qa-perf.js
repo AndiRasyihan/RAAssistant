@@ -24,8 +24,10 @@ const t0 = Date.now();
   let bad = 0;
   for (const r of res) {
     const over = Object.entries(BUDGET).filter(([k, v]) => (r.cpu[k] || 0) > v);
+    // A tucked notch shows nothing that moves: no running animations and near-idle CPU.
+    if (/^tucked/.test(r.name) && ((r.anims || 0) > 0 || (r.cpu.island || 0) > 4)) over.push(['tucked', `anims=${r.anims} ${JSON.stringify(r.names)}`]);
     if (over.length) bad++;
-    console.log(`${over.length ? 'FAIL' : 'PASS'}  ${r.name.padEnd(22)} ${Object.entries(r.cpu).map(([k, v]) => `${k}=${v}%`).join(' ')}`);
+    console.log(`${over.length ? 'FAIL' : 'PASS'}  ${r.name.padEnd(22)} ${Object.entries(r.cpu).map(([k, v]) => `${k}=${v}%`).join(' ')} anims=${r.anims}`);
   }
   const runaway = fs.existsSync(PERF) ? fs.readFileSync(PERF, 'utf8').split('\n').filter((l) => l > startedAt && /RUNAWAY/.test(l)) : [];
   if (runaway.length) { bad++; console.log('FAIL  perf watchdog reported:\n  ' + runaway.join('\n  ')); }

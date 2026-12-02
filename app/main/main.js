@@ -672,6 +672,14 @@ async function qaPerf() {
   await measure('tab:agents busy', () => ex('RA.pins = 1; RA.expand(true, "agents"); 1'));
   await measure('toast storm', async () => { await ex('RA.pins = 0; RA.expand(false); 1'); for (let i = 0; i < 40; i++) ctx.toast({ kind: 'notif', title: 'QA ' + i, body: 'y'.repeat(120), ms: 300 }); });
   await measure('device animations', () => { bus.emit('devices:demo'); });
+  // Tucked notch (browser) with long texts everywhere: nothing may keep animating (regression of 0.2.4).
+  await measure('tucked browser notch', async () => {
+    await ex('RA.pins = 0; RA.expand(false); 1');
+    busyAgent('Running a very long tool step description that does not fit in the island pill at all ' + Date.now());
+    for (let i = 0; i < 40 && (await ex('!!RA.toastShowing()')); i++) await wait(1000); // let queued toasts drain
+    ctx.state('layout', { mode: 'browser', notch: true });
+  }, 20000);
+  applyVisibility(true);
   ctx.state('agents', { list: [] });
   await ex('RA.pins = 0; RA.expand(false); 1');
   fs.writeFileSync(path.join(require('os').tmpdir(), 'ra_perf.json'), JSON.stringify(out, null, 1));
