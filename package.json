@@ -1,7 +1,7 @@
 {
   "name": "ra-assistant",
   "productName": "RA Assistant",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "RA Assistant - island desktop untuk Windows 11",
   "main": "app/main/main.js",
   "private": true,
@@ -10,7 +10,8 @@
     "install-shortcuts": "electron . --install-shortcuts",
     "test": "node --test \"test/*.test.js\"",
     "qa:lifecycle": "node scripts/qa-lifecycle.js",
-    "dist": "electron-builder --win nsis --x64"
+    "dist": "electron-builder --win nsis --x64",
+    "qa:perf": "node scripts/qa-perf.js"
   },
   "license": "UNLICENSED",
   "type": "commonjs",

@@ -168,13 +168,19 @@ function init(ctx) {
   let btT = setTimeout(function btLoop() { if (btPoll && S().bluetooth !== false && ctx.sys) ctx.sys.send({ c: 'bt' }); btT = setTimeout(btLoop, 60000); }, 3000);
 
   // ---- Wi-Fi / LAN
-  let net = null;
+  let net = null, wifiTimes = [], wifiMuted = false;
   ctx.bus.on('wifi', (m) => {
     const r = (m.data || [])[0] || {};
     const cur = { ...parseWlan(r.raw, r.profile), lan: !!r.lan };
     ctx.dlog && ctx.dlog('wifi scan', JSON.stringify(cur));
     const prev = net; net = cur;
     if (!prev || quiet() || S().wifi === false) return;
+    // Flapping connection (e.g. right after wake): at most 3 notices per minute.
+    const now = Date.now();
+    wifiTimes = wifiTimes.filter((t) => now - t < 60000);
+    if (wifiTimes.length >= 3) { if (!wifiMuted) { wifiMuted = true; ctx.evlog && ctx.evlog('device wifi flapping: notices muted 60 s'); } return; }
+    wifiMuted = false;
+    if ((cur.connected && (!prev.connected || prev.ssid !== cur.ssid)) || (!cur.connected && prev.connected)) wifiTimes.push(now);
     if (cur.connected && (!prev.connected || prev.ssid !== cur.ssid)) { ctx.state('netchange', { at: Date.now() }); notify({ type: 'wifi', name: cur.ssid, signal: cur.signal, on: true }); }
     else if (!cur.connected && prev.connected) { ctx.state('netchange', { at: Date.now() }); notify({ type: 'wifi', name: prev.ssid, on: false }); }
     if (cur.lan !== prev.lan) notify({ type: 'lan', name: 'Ethernet', on: cur.lan });

@@ -11,6 +11,8 @@ class PSHelper extends EventEmitter {
     this.backoff = 2000;
     this.stopped = false;
     this.queue = [];
+    this.counts = {};            // messages per type since the last perf sample
+    this.restarts = 0;
   }
   start() {
     if (this.proc || this.stopped) return;
@@ -28,6 +30,7 @@ class PSHelper extends EventEmitter {
         this.backoff = 2000;
         for (const q of this.queue.splice(0)) this.send(q);
       }
+      this.counts[msg.t] = (this.counts[msg.t] || 0) + 1;
       this.emit('msg', msg);
       this.emit(msg.t, msg);
     });
@@ -44,6 +47,13 @@ class PSHelper extends EventEmitter {
   send(obj) {
     if (!this.proc || !this.ready) { if (this.queue.length < 50) this.queue.push(obj); return; }
     try { this.proc.stdin.write(JSON.stringify(obj) + '\n'); } catch { /* restarting */ }
+  }
+  get pid() { return this.proc ? this.proc.pid : 0; }
+  // Kill a runaway helper; the exit handler starts a fresh one right away.
+  restart() {
+    if (!this.proc || this.stopped) return;
+    this.restarts++; this.backoff = 500;
+    try { this.proc.kill(); } catch {}
   }
   stop() {
     this.stopped = true;

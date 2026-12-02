@@ -408,6 +408,10 @@ function Handle($line) {
     'focus' { Send @{ t = 'focus'; rid = $m.rid; ok = [RAH.Win]::Focus([string]$m.exe, [string]$m.title) } }
     'focusHwnd' { $ok = [RAH.Win]::FocusHwnd([long]$m.h); Send @{ t = 'focusAck'; ok = $ok; h = $m.h } }
     'exit' { exit 0 }
+    'perf' {
+      $me = [Diagnostics.Process]::GetCurrentProcess()
+      Send @{ t = 'perf'; cpuMs = [int64]$me.TotalProcessorTime.TotalMilliseconds; ws = [int64]$me.WorkingSet64; jobs = @($script:bgJobs | ForEach-Object { $_.kind }); tick = $tick }
+    }
   }
 }
 

@@ -1,6 +1,6 @@
 # RA Assistant – checklist pengujian (QA)
 
-Versi: **0.2.3** · Diuji: 17 Nov 2026 · Windows 11 Home 26300 · laptop pengembang (1920×1080).
+Versi: **0.2.4** · Diuji: 2 Des 2026 · Windows 11 Home 26300 · laptop pengembang (1920×1080).
 
 Status: ✅ lulus · ⚠️ lulus dengan catatan · ❌ gagal · ⏭️ belum diuji di putaran ini (lulus di putaran sebelumnya).
 
@@ -8,9 +8,11 @@ Status: ✅ lulus · ⚠️ lulus dengan catatan · ❌ gagal · ⏭️ belum di
 
 | Perintah | Cakupan | Hasil |
 | --- | --- | --- |
-| `npm test` | 33 unit test: jadwal sholat vs **jadwal resmi Kemenag** (Jakarta & Makassar, 4 musim), urutan waktu & Imsak, kota bawaan, Hijriah; libur nasional 2026 vs SKB 3 Menteri; iCal (all-day, batal, link rapat, RRULE mingguan); OTP (ID/EN) & bukan-OTP; parsing notifikasi; hapus clipboard saat reboot; teks mirip OTP tidak disimpan; parsing LRC; pembersihan judul YouTube & kueri lirik; agregasi waktu layar (tengah malam, kunci/tidur, gabung aplikasi, pangkas 14 hari); parser sesi Copilot (ask_user, izin, baris terpotong, JSON rusak); jenis perangkat Bluetooth dari class-of-device/kategori/nama (headphone, TWS, speaker, mouse, keyboard, stik game, ponsel, BLE); jenis PnP & pengabaian HID Bluetooth/disk internal; diff + ringkas satu notifikasi per colokan (huruf drive, kabel charge-only); jenis koneksi monitor (HDMI, DP/USB‑C, internal); parsing `netsh wlan` (tersambung, terputus, fallback nama profil) | ✅ 33/33 |
+| `npm test` | 35 unit test: jadwal sholat vs **jadwal resmi Kemenag** (Jakarta & Makassar, 4 musim), urutan waktu & Imsak, kota bawaan, Hijriah; libur nasional 2026 vs SKB 3 Menteri; iCal (all-day, batal, link rapat, RRULE mingguan); OTP (ID/EN) & bukan-OTP; parsing notifikasi; hapus clipboard saat reboot; teks mirip OTP tidak disimpan; parsing LRC; pembersihan judul YouTube & kueri lirik; agregasi waktu layar (tengah malam, kunci/tidur, gabung aplikasi, pangkas 14 hari); parser sesi Copilot (ask_user, izin, baris terpotong, JSON rusak); jenis perangkat Bluetooth dari class-of-device/kategori/nama (headphone, TWS, speaker, mouse, keyboard, stik game, ponsel, BLE); jenis PnP & pengabaian HID Bluetooth/disk internal; diff + ringkas satu notifikasi per colokan (huruf drive, kabel charge-only); jenis koneksi monitor (HDMI, DP/USB‑C, internal); parsing `netsh wlan` (tersambung, terputus, fallback nama profil) ; pengawas CPU (lonjakan berkelanjutan saja, sekali lapor, proses hilang dilupakan) | ✅ 35/35 |
 | `npm run qa:lifecycle` | Island bertahan dari WM_CLOSE (Alt+F4 / "End task"), renderer dimatikan paksa, peluncuran kedua (tetap 1 instance), menutup jendela Pengaturan; **tanpa tombol taskbar** saat mulai, saat island difokus (mengetik), setelah dibuat ulang & setelah peluncuran kedua; versi terpasang yang memegang island (bukan salinan dev); tidak ada task logon lama | ✅ 13/13 versi terpasang (0.2.2 lama: 8/13 → bug terdeteksi) |
 | `RA Assistant.exe --qa-stress` (saat RA berjalan) | 2.700 notifikasi/OSD/status agen, ganti bahasa ×2; mencatat memori & jumlah listener ke `events.log` | ✅ tanpa kebocoran (lihat bawah) |
+| `npm run qa:perf` (`--qa-perf`) | CPU island/GPU/main per keadaan (ringkas, 10 tab, agen sibuk, badai notifikasi, animasi perangkat); gagal bila > anggaran (island 20 %, GPU 10 %, main 10 % satu core) atau ada RUNAWAY di `perf.log` | ✅ 16/16 versi terpasang (puncak: animasi perangkat island 14,7 %) |
+| `RA Assistant.exe --qa-profile` | Profil CPU 15 dtk main + island, fungsi terpanas ke `perf.log` | ✅ |
 | `RA Assistant.exe --qa-devices` | Memutar 11 animasi perangkat dan menyimpan bingkainya ke `%TEMP%\ra_dv` (bisa saat layar terkunci) | ✅ 11/11 (dev & terpasang) |
 | `RA Assistant.exe --qa-tabs` | Membuka semua tab island satu per satu, bingkai ke `%TEMP%\ra_tabs` | ✅ 10/10 tab tampil dengan data |
 | `RA Assistant.exe --qa-settings=<bagian>[:end]` | Membuka bagian Pengaturan & menyimpan tangkapan ke `%TEMP%\ra_settings.png` | ✅ |
@@ -46,6 +48,18 @@ Status: ✅ lulus · ⚠️ lulus dengan catatan · ❌ gagal · ⏭️ belum di
 | 15 | Island **masih muncul di taskbar** (perbaikan 0.2.1 belum cukup): `skipTaskbar` Electron hanya memakai `ITaskbarList::DeleteTab`, yang bisa dikembalikan Explorer | Island, pil timer & overlay lirik kini *tool window* (`WS_EX_TOOLWINDOW`), sehingga Windows tidak pernah memberinya tombol taskbar / Alt+Tab |
 | 16 | Task Scheduler lama "RA Assistant AutoStart" (dari versi kode sumber awal) menjalankan **salinan dev** saat logon; versi terpasang lalu keluar diam-diam sebagai instance kedua → "aplikasinya hilang" | Task dihapus; versi terpasang menghapusnya otomatis bila masih ada; instance kedua & setiap keluar proses kini tercatat di `events.log` |
 
+### Putaran 0.2.4 (laporan: "tiba-tiba berat, CPU 30–50%")
+
+Diuji ulang: semua tab, badai notifikasi, animasi perangkat, agen sibuk, Wi‑Fi putus-sambung, badai event perangkat (ISO pasang/lepas tiap 1,3 dtk), dan **2× sleep→bangun sungguhan** (Modern Standby) dengan profiler CPU sesudah bangun. Lonjakan 30–50 % tidak muncul lagi di pengujian; JS main & island 99 % idle sesudah bangun. Perbaikan defensif + pengawas:
+
+| # | Temuan | Perbaikan |
+| --- | --- | --- |
+| 17 | Teks berjalan (`.mqi`) satu-satunya animasi terus-menerus 60 fps; tanpa GPU tiap frame menyusun ulang seluruh jendela transparan — bisa berjalan berjam-jam (lirik / langkah agen panjang) | Teks berjalan 2× bolak-balik lalu berhenti; jalan lagi saat isi berubah |
+| 18 | Animasi tetap jalan saat layar terkunci / standby, lalu bertumpuk dengan pemindaian perangkat & jaringan saat bangun | Semua animasi dijeda saat terkunci/standby, lanjut 3 dtk setelah bangun |
+| 19 | Wi‑Fi putus-sambung setelah bangun (7× per menit di `events.log`) memicu animasi berulang | Maks. 3 notifikasi Wi‑Fi per menit, sisanya dicatat |
+| 20 | Sesi Copilot panjang (hingga 61 MB) dibaca penuh saat mulai (±0,4 dtk CPU & memori per sesi) | Pembacaan awal hanya 3 MB terakhir |
+| 21 | Tidak ada data saat lonjakan terjadi (aplikasi di-"End task") | **Pengawas CPU bawaan**: tiap 10 dtk mengukur main, renderer per jendela, GPU & helper PowerShell; bila >15 % satu core selama 30 dtk → `perf.log` (pesan helper, IPC, state, animasi aktif island) + mitigasi aman (helper dimulai ulang, animasi island dijeda lalu island dimuat ulang, GPU → island dibuat ulang) |
+
 ## Ketahanan & sumber daya (versi terpasang)
 
 | Item | Hasil |
@@ -59,7 +73,7 @@ Status: ✅ lulus · ⚠️ lulus dengan catatan · ❌ gagal · ⏭️ belum di
 
 | Item | Hasil |
 | --- | --- |
-| Build `npm run dist` → `dist\RA Assistant Setup 0.2.3.exe` (±109 MB, x64, NSIS, per-user, tanpa admin) | ✅ |
+| Build `npm run dist` → `dist\RA Assistant Setup 0.2.4.exe` (±109 MB, x64, NSIS, per-user, tanpa admin) | ✅ |
 | Pasang (biasa & `/S`), pintasan Start Menu + Desktop → `RA Assistant.exe` | ✅ |
 | Pintasan lama versi dev (`electron.exe <folder>`) diarahkan ulang; hanya satu RA yang jalan | ✅ |
 | Aplikasi terpasang: island, Pengaturan, tab Ibadah (cocok Kemenag hari itu), Minum, ganti bahasa, helper PowerShell dari `app.asar.unpacked`, transkripsi Dengar, pembuatan `.vsix` ekstensi editor | ✅ |

@@ -10,6 +10,7 @@ const P = require('../../../extension/ra-agent-bridge/parsers.js');
 const HOME = os.homedir();
 const RECENT_MS = 6 * 3600 * 1000;      // sessions touched in the last 6 h are tracked
 const SHOW_DONE_MS = 30 * 60 * 1000;    // finished sessions stay listed for 30 min
+const TAIL_MAX = 3 * 1024 * 1024;       // first read of a session file: last 3 MB only
 let DatabaseSync = null;
 try { ({ DatabaseSync } = require('node:sqlite')); } catch { /* Antigravity reader disabled */ }
 
@@ -102,7 +103,12 @@ class Agents {
 
   readCopilot(id, file) {
     let entry = this.logs.get(file);
-    if (!entry) { entry = { log: new P.CopilotLog(), offset: 0, key: 'copilot:' + id }; this.logs.set(file, entry); }
+    if (!entry) {
+      entry = { log: new P.CopilotLog(), offset: 0, key: 'copilot:' + id };
+      // Long sessions reach tens of MB; the live status only needs the recent tail.
+      try { const size = fs.statSync(file).size; if (size > TAIL_MAX) entry.offset = size - TAIL_MAX; } catch {}
+      this.logs.set(file, entry);
+    }
     try {
       const r = readTail(file, entry.offset);
       if (r.reset) { entry.log = new P.CopilotLog(); entry.offset = 0; return this.readCopilot(id, file); }

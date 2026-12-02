@@ -35,7 +35,7 @@ body.mode-browser #compact, body.mode-browser #privacyDots { opacity: 0; }
 /* Nothing animates while it can't be seen (tucked notch, hidden, fullscreen): software compositing would
    otherwise redraw every frame for an invisible marquee / mascot / equalizer. */
 body:is(.mode-shrink, .mode-peek, .mode-browser):not(.expanded):not(.toasting) #compact *,
-body:is(.mode-hidden, .mode-fullscreen) * { animation-play-state: paused !important; }
+body:is(.mode-hidden, .mode-fullscreen, .asleep) * { animation-play-state: paused !important; }
 body.expanded #island { --w: 620px; --h: var(--eh, 340px); border-radius: 26px; }
 body.notch.expanded #island { border-radius: 0 0 26px 26px; }
 
@@ -142,7 +142,7 @@ body.expanded #expanded { opacity: 1; pointer-events: auto; transition-delay: .1
 .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Running text for single-line labels that don't fit (see RA.marquee). */
 .mq { text-overflow: clip !important; }
-.mqi { display: inline-block; animation: mq var(--mqd, 6s) linear infinite alternate; will-change: transform; }
+.mqi { display: inline-block; animation: mq var(--mqd, 6s) linear 4 alternate; }
 @keyframes mq { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(var(--mq, 0)); } }
 .empty { color: var(--muted); text-align: center; padding: 30px 10px; }
 
@@ -325,3 +325,5 @@ body.theme-coverglow #island { animation-timing-function: steps(16) !important; 
 @keyframes dvpulse { 50% { transform: scale(1.18); } }
 @keyframes dvout { 0% { transform: none; opacity: 1; } 100% { transform: scale(.88); opacity: .6; } }
 @keyframes dvslash { to { transform: rotate(-38deg) scaleX(1); } }
+/* perf watchdog: pause looping animations for a while */
+body.calm * { animation-play-state: paused !important; }

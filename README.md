@@ -157,6 +157,9 @@ Perintah `RA Agent Bridge: Show status` di editor menampilkan status koneksi.
 - Status agen dibaca secara **event-driven** (`fs.watch`) dengan pembacaan inkremental (hanya bagian file yang baru).
 - Jendela Pengaturan dihancurkan saat ditutup; overlay lirik/pil hanya dibuat saat dibutuhkan.
 - Animasi island memakai CSS; render ulang hanya bila isi berubah.
+- **Pengawas CPU bawaan**: bila satu bagian RA memakai >15 % satu core selama 30 detik, detailnya ditulis ke
+  `%APPDATA%\RAAssistant\perf.log` dan RA menenangkan dirinya sendiri (helper dimulai ulang / animasi dijeda / island
+  dimuat ulang). Kirim file itu bila Rara terasa berat.
 
 ## Keterbatasan
 

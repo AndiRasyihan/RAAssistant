@@ -71,11 +71,13 @@ let island = null, settingsWin = null, tray = null, lyricsWin = null, pillWin = 
 let focusRequestedAt = 0;
 const view = { fg: { exe: '', full: false, top: false }, activity: false, forcedHidden: false, mode: 'normal', hovering: false };
 
+let perf = null; // CPU watchdog, see startPerf()
 const ctx = {
   app, bus, paths, settingsStore: settings, data, i18n, ASSETS, APP_DIR,
   settings: () => settings.data,
   state(key, value) {
     stateCache[key] = value;
+    if (perf) perf.countState(key);
     for (const w of [island, settingsWin, lyricsWin, pillWin]) if (w && !w.isDestroyed()) w.webContents.send('ra:state', key, value);
   },
   getState: (k) => stateCache[k],
@@ -448,6 +450,7 @@ function registerCaptureShortcut() {
 ipcMain.handle('ra', async (e, cmd, args) => {
   const fn = handlers[cmd];
   if (!fn) return { error: 'unknown ' + cmd };
+  if (perf) perf.countIpc(cmd);
   try { return await fn(...(args || []), e.sender); } catch (err) { return { error: String(err && err.message || err) }; }
 });
 ipcMain.on('ra:ignore', (e, ignore) => {
@@ -599,6 +602,7 @@ function startSystemHelper() {
   sys.on('clip', (m) => bus.emit('clip', m));
   sys.on('focusAck', (m) => dlog('focusAck', m));
   sys.on('stderr', (s) => { dlog('[sys]', s); });
+  sys.on('perf', (m) => perf && perf.onHelperPerf(m));
   sys.start();
   ctx.handle('media', (a, v) => sys.send({ c: 'media', a, v }));
   ctx.handle('volume', (v) => sys.send({ c: 'vol', v }));
@@ -642,7 +646,114 @@ function quit(src) {
   setTimeout(() => app.exit(0), 300);
 }
 
+// QA: `--qa-perf` (second launch) measures CPU per island state and writes %TEMP%\ra_perf.json + perf.log.
+async function qaPerf() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const cum = () => { const o = {}; for (const m of app.getAppMetrics()) o[m.pid] = { t: m.type, c: m.cpu.cumulativeCPUUsage }; return o; };
+  const ex = (js) => (islandAlive() ? island.webContents.executeJavaScript(js, true) : Promise.resolve(null));
+  const out = [];
+  async function measure(name, setup, ms = 12000) {
+    await setup(); await wait(1500);
+    const a = cum(), t0 = Date.now(); await wait(ms);
+    const b = cum(), dt = (Date.now() - t0) / 1000;
+    const isl = islandAlive() ? island.webContents.getOSProcessId() : -1;
+    const r = {};
+    for (const pid of Object.keys(b)) { if (!a[pid]) continue; const lab = +pid === isl ? 'island' : b[pid].t.toLowerCase(); r[lab] = (r[lab] || 0) + (b[pid].c - a[pid].c) / dt * 100; }
+    const info = await ex('RA.perfInfo()').catch(() => null);
+    for (const k of Object.keys(r)) r[k] = Math.round(r[k] * 10) / 10;
+    out.push({ name, cpu: r, anims: info && info.anims, names: info && info.names });
+    perf.log(`qa-perf ${name}: ${Object.entries(r).map(([k, v]) => `${k}=${v}%`).join(' ')} anims=${info ? info.anims : '?'} ${info ? JSON.stringify(info.names) : ''}`);
+  }
+  const busyAgent = (step) => ctx.state('agents', { list: [{ key: 'qa:perf', source: 'copilot', sourceLabel: 'Copilot app', title: 'QA perf ' + 'panjang '.repeat(12), status: 'busy', step, lastMessage: 'x '.repeat(80), startedAt: Date.now() - 60000 }] });
+  await measure('compact', () => ex('RA.pins = 0; RA.expand(false); 1'));
+  const tabs = (await ex('RA.visibleTabs().map((t) => t.id)')) || [];
+  for (const id of tabs) await measure('tab:' + id, () => ex(`RA.pins = 1; RA.expand(true, ${JSON.stringify(id)}); 1`));
+  await measure('compact+busy agent', async () => { await ex('RA.pins = 0; RA.expand(false); 1'); busyAgent('Running a very long tool step description that does not fit in the island pill at all ' + Date.now()); });
+  await measure('tab:agents busy', () => ex('RA.pins = 1; RA.expand(true, "agents"); 1'));
+  await measure('toast storm', async () => { await ex('RA.pins = 0; RA.expand(false); 1'); for (let i = 0; i < 40; i++) ctx.toast({ kind: 'notif', title: 'QA ' + i, body: 'y'.repeat(120), ms: 300 }); });
+  await measure('device animations', () => { bus.emit('devices:demo'); });
+  ctx.state('agents', { list: [] });
+  await ex('RA.pins = 0; RA.expand(false); 1');
+  fs.writeFileSync(path.join(require('os').tmpdir(), 'ra_perf.json'), JSON.stringify(out, null, 1));
+  evlog('qa perf done');
+}
+
+// QA: `--qa-profile` (second launch) records a 15 s CPU profile of main and the island renderer and writes
+// the hottest functions to perf.log (full .cpuprofile files go to %TEMP%).
+function topOfProfile(prof, n = 14) {
+  const self = new Map();
+  const byId = new Map(prof.nodes.map((x) => [x.id, x]));
+  const dt = (prof.endTime - prof.startTime) / Math.max(1, prof.samples.length) / 1000; // ms per sample
+  const counts = new Map();
+  for (const id of prof.samples) counts.set(id, (counts.get(id) || 0) + 1);
+  for (const [id, c] of counts) {
+    const nd = byId.get(id); if (!nd) continue;
+    const f = nd.callFrame;
+    const k = `${f.functionName || '(anon)'} ${(f.url || '').split(/[\\/]/).pop()}:${f.lineNumber + 1}`;
+    self.set(k, (self.get(k) || 0) + c * dt);
+  }
+  const total = (prof.endTime - prof.startTime) / 1000;
+  return [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, ms]) => `${(ms / total * 100).toFixed(1)}% ${k}`);
+}
+async function qaProfile() {
+  const os = require('os');
+  const MS = 15000;
+  // main
+  const inspector = require('inspector');
+  const s = new inspector.Session(); s.connect();
+  const post = (m, p) => new Promise((res, rej) => s.post(m, p || {}, (e, r) => (e ? rej(e) : res(r))));
+  await post('Profiler.enable'); await post('Profiler.setSamplingInterval', { interval: 500 }); await post('Profiler.start');
+  // island renderer
+  let dbg = null;
+  if (islandAlive()) {
+    dbg = island.webContents.debugger;
+    try { dbg.attach('1.3'); await dbg.sendCommand('Profiler.enable'); await dbg.sendCommand('Profiler.setSamplingInterval', { interval: 500 }); await dbg.sendCommand('Profiler.start'); } catch (e) { dbg = null; errlog('qa-profile attach', e); }
+  }
+  await new Promise((r) => setTimeout(r, MS));
+  const pm = (await post('Profiler.stop')).profile; s.disconnect();
+  fs.writeFileSync(path.join(os.tmpdir(), 'ra_main.cpuprofile'), JSON.stringify(pm));
+  perf.log('profile main (self time of 15 s):\n  ' + topOfProfile(pm).join('\n  '));
+  if (dbg) {
+    try {
+      const pr = (await dbg.sendCommand('Profiler.stop')).profile; dbg.detach();
+      fs.writeFileSync(path.join(os.tmpdir(), 'ra_island.cpuprofile'), JSON.stringify(pr));
+      const info = await island.webContents.executeJavaScript('RA.perfInfo()', true).catch(() => null);
+      perf.log('profile island (self time of 15 s):\n  ' + topOfProfile(pr).join('\n  ') + '\n  state ' + JSON.stringify(info));
+    } catch (e) { errlog('qa-profile renderer', e); }
+  }
+  evlog('qa profile done');
+}
+
 let agents = null;
+// While locked / in standby nothing on screen needs animating; resume a moment after wake so the
+// wake-up burst (device re-scan, network reconnect) isn't stacked with animation work.
+let asleepT = null;
+function setAsleep(on) {
+  clearTimeout(asleepT);
+  if (on) ctx.state('asleep', true);
+  else asleepT = setTimeout(() => ctx.state('asleep', false), 3000);
+  evlog(on ? 'power: asleep/locked' : 'power: awake');
+}
+// CPU watchdog (perf.js). Mitigations are conservative: a runaway helper is restarted (it is stateless);
+// a runaway island renderer gets its animations paused once and is reloaded if it is still hot next time.
+function startPerf() {
+  const { createPerf } = require('./perf');
+  const hot = new Map();
+  perf = createPerf({
+    app, BrowserWindow, userData: app.getPath('userData'), evlog,
+    getSys: () => ctx.sys, getIsland: () => (islandAlive() ? island : null),
+    onRunaway: (s, log) => {
+      const n = (hot.get(s.label) || 0) + 1; hot.set(s.label, n);
+      if (s.label === 'helper:sys') { log('mitigate: restart helper'); ctx.sys.restart(); }
+      else if (s.label === 'renderer:island') {
+        if (n === 1) { log('mitigate: pause island animations'); island.webContents.executeJavaScript('RA.perfCalm && RA.perfCalm()', true).catch(() => {}); }
+        else { log('mitigate: reload island'); hot.set(s.label, 0); recreateIsland('perf'); }
+      } else if (s.label === 'gpu') { log('mitigate: recreate island (drops its compositor surfaces)'); recreateIsland('perf gpu'); }
+      else if (/^renderer:(listen|capture)/.test(s.label)) { log('note: ' + s.label + ' is user-started work (transcription/recording)'); }
+    }
+  });
+  ctx.perf = perf;
+}
 // QA: `electron.exe <app> --qa-stress` (second launch) floods the island with events and logs memory/listener counts.
 async function qaStress() {
   const snap = (label) => {
@@ -680,6 +791,8 @@ app.on('second-instance', (e, argv) => {
   dlog('second-instance');
   if ((argv || []).some((a) => a.startsWith('--listen-test='))) return;
   if ((argv || []).includes('--qa-stress')) { qaStress().catch((err) => errlog('qa', err)); return; }
+  if ((argv || []).includes('--qa-perf')) { qaPerf().catch((err) => errlog('qa-perf', err)); return; }
+  if ((argv || []).includes('--qa-profile')) { qaProfile().catch((err) => errlog('qa-profile', err)); return; }
   if ((argv || []).includes('--qa-focus')) {
     // Same path as clicking a text field in the island: focusable on, then off.
     if (islandAlive()) { setIslandFocusable(true); applyIgnore(); setTimeout(() => { if (islandAlive()) { setIslandFocusable(false); applyIgnore(); } }, 2000); }
@@ -752,6 +865,7 @@ app.whenReady().then(() => {
   createIsland();
   createTray();
   startSystemHelper();
+  startPerf();
   const { Agents } = require('./agents');
   agents = new Agents(ctx);
   agents.start();
@@ -771,10 +885,10 @@ app.whenReady().then(() => {
   screen.on('display-metrics-changed', placeIsland);
   screen.on('display-added', placeIsland);
   screen.on('display-removed', placeIsland);
-  powerMonitor.on('lock-screen', () => bus.emit('lock', true));
-  powerMonitor.on('unlock-screen', () => bus.emit('lock', false));
-  powerMonitor.on('suspend', () => bus.emit('lock', true));
-  powerMonitor.on('resume', () => bus.emit('lock', false));
+  powerMonitor.on('lock-screen', () => { bus.emit('lock', true); setAsleep(true); });
+  powerMonitor.on('unlock-screen', () => { bus.emit('lock', false); setAsleep(false); });
+  powerMonitor.on('suspend', () => { bus.emit('lock', true); setAsleep(true); });
+  powerMonitor.on('resume', () => { bus.emit('lock', false); setAsleep(false); });
   bus.on('agent:done', (s) => {
     if (!settings.get('agents.notifyDone')) return;
     ctx.toast({ kind: 'agent', title: `${s.sourceLabel} · ${i18n.t('agents.doneNotif')}`, body: s.title, tab: 'agents' });

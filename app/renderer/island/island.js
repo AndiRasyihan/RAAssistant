@@ -128,6 +128,7 @@
     RA.applyMascot();
   });
   RA.on('cpu', () => RA.applyMascot());
+  RA.on('asleep', (v) => body.classList.toggle('asleep', !!v));
 
   let lastActivity = null;
   function tick() {

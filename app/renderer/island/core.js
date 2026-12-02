@@ -370,6 +370,18 @@
     item._done = done;
   }
   RA.dismissToast = () => toastShowing && toastShowing._done && toastShowing._done();
+  // Perf watchdog hooks (main/perf.js): what the island is doing, and a way to calm it down.
+  RA.perfInfo = () => {
+    const run = document.getAnimations().filter((a) => a.playState === 'running');
+    const names = {};
+    for (const a of run) { const n = a.animationName || (a.effect && a.effect.target && a.effect.target.className) || '?'; names[n] = (names[n] || 0) + 1; }
+    return { expanded: RA.expanded, tab: RA.tab, mode: RA.mode, toast: !!toastShowing, hidden: document.hidden, anims: run.length, names, w: document.documentElement.clientWidth, h: document.documentElement.clientHeight };
+  };
+  RA.perfCalm = () => {
+    document.body.classList.add('calm');
+    clearTimeout(RA._calmT);
+    RA._calmT = setTimeout(() => document.body.classList.remove('calm'), 120000);
+  };
   RA.releaseHeld = (summaryTitle) => {
     const n = RA.held.length;
     if (!n) return;
