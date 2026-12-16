@@ -87,8 +87,8 @@ exports.init = (ctx) => {
   function publish() {
     const now = Date.now();
     const from = new Date(); from.setHours(0, 0, 0, 0);
-    const to = from.getTime() + 35 * 86400000;
-    const local = (ctx.data.get('events') || []).filter((e) => e.at + (e.dur || 3600000) >= from.getTime() && e.at <= to)
+    // Local agenda items are few: send all of them (past 2 months … next year) so any month shows its items.
+    const local = (ctx.data.get('events') || []).filter((e) => e.at + (e.dur || 3600000) >= from.getTime() - 62 * 86400000 && e.at <= from.getTime() + 400 * 86400000)
       .map((e) => ({ id: e.id, title: e.title, start: e.at, end: e.at + (e.dur || 3600000), allDay: false, link: (e.title.match(LINK_RE) || [])[1] || '', source: 'local' }));
     const events = [...icalEvents, ...local].sort((a, b) => a.start - b.start);
     ctx.state('agenda', { events, fetchedAt, error: icalError, now });
@@ -109,9 +109,10 @@ exports.init = (ctx) => {
   }
 
   ctx.handle('events.add', (title, at, dur) => {
-    const list = [...(ctx.data.get('events') || [])].filter((e) => e.at > Date.now() - 30 * 86400000);
-    list.push({ id: Date.now().toString(36), title: String(title).slice(0, 200), at: +at, dur: +dur || 3600000 });
-    ctx.data.set('events', list); publish(); return true;
+    const list = [...(ctx.data.get('events') || [])].filter((e) => e.at > Date.now() - 62 * 86400000);
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    list.push({ id, title: String(title).slice(0, 200), at: +at, dur: +dur || 3600000 });
+    ctx.data.set('events', list); publish(); return id;
   });
   ctx.handle('events.remove', (id) => { ctx.data.set('events', (ctx.data.get('events') || []).filter((e) => e.id !== id)); publish(); return true; });
   ctx.handle('agenda.refresh', fetchIcal);

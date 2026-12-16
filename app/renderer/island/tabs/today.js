@@ -48,13 +48,13 @@
       ${e.source === 'local' ? `<button class="icon-btn x" data-rmev="${e.id}" style="width:22px;height:22px">${RA.icons.x}</button>` : ''}</div>`;
     const dayLabel = new Date(dayStart).toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long' });
     return `<div class="h" style="margin:0 0 4px">${RA.esc(dayLabel)}</div>
-      ${hol ? `<div class="small" style="color:#fb7185;margin-bottom:4px">🎌 ${RA.esc(hol)}</div>` : ''}
+      ${hol ? `<div class="small" style="color:var(--danger-ink, #fb7185);margin-bottom:4px">🎌 ${RA.esc(hol)}</div>` : ''}
       <div class="list">${items.length ? items.map((e) => row(e)).join('') : `<div class="small muted" style="padding:4px 8px">${RA.t('today.noAgenda')}</div>`}
       ${upcoming.length ? `<div class="small muted" style="margin:6px 8px 2px">${RA.L('Berikutnya', 'Upcoming')}</div>` + upcoming.map((e) => row(e, true)).join('') : ''}</div>
-      <div class="row" style="margin-top:6px;gap:4px"><input type="time" data-q="time" style="width:86px"><input data-q="title" class="grow" placeholder="${RA.t('today.title')}…">
-        <select data-q="day"><option value="0">${RA.t('common.today')}</option><option value="1">${RA.t('common.tomorrow')}</option>${[2, 3, 4, 5, 6].map((n) => { const dd = new Date(); dd.setDate(dd.getDate() + n); return `<option value="${n}">${dd.toLocaleDateString(loc(), { weekday: 'short', day: 'numeric' })}</option>`; }).join('')}</select>
+      <div class="row" style="margin-top:6px;gap:4px"><input type="date" data-q="date" value="${sel}" class="grow" title="${RA.esc(RA.L('Tanggal agenda', 'Agenda date'))}"><input type="time" data-q="time" style="width:86px"></div>
+      <div class="row" style="margin-top:4px;gap:4px"><input data-q="title" class="grow" placeholder="${RA.t('today.title')}…">
         <button class="btn sm pri" data-addev>+</button></div>
-      ${agenda.error ? `<div class="small" style="color:#fbbf24;margin-top:4px">iCal: ${RA.esc(agenda.error)}</div>` : ''}`;
+      ${agenda.error ? `<div class="small" style="color:var(--warn-ink, #fbbf24);margin-top:4px">iCal: ${RA.esc(agenda.error)}</div>` : ''}`;
   }
 
   function todosHtml() {
@@ -65,7 +65,7 @@
   function weatherHtml() {
     if (!weather) return '';
     return `<div class="weather card" style="padding:6px 10px;margin-bottom:6px"><span style="font-size:22px">${weather.emoji}</span><span class="temp">${weather.temp}°</span>
-      <div class="grow small"><div>${RA.esc(weather.desc)} · ${RA.esc(RA.S.today.location.name)}</div><div class="muted">${weather.min != null ? weather.min + '°/' + weather.max + '°' : ''}${weather.pop != null ? ' · ☔ ' + weather.pop + '%' : ''}${weather.rainSoon ? ' · <b style="color:#38bdf8">' + RA.t('today.rainSoon') + '</b>' : ''}</div></div></div>`;
+      <div class="grow small"><div>${RA.esc(weather.desc)} · ${RA.esc(RA.S.today.location.name)}</div><div class="muted">${weather.min != null ? weather.min + '°/' + weather.max + '°' : ''}${weather.pop != null ? ' · ☔ ' + weather.pop + '%' : ''}${weather.rainSoon ? ' · <b style="color:var(--info-ink, #38bdf8)">' + RA.t('today.rainSoon') + '</b>' : ''}</div></div></div>`;
   }
 
   function render() {
@@ -90,11 +90,15 @@
         const rm = e.target.closest('[data-rmev]'); if (rm) { RA.invoke('events.remove', rm.dataset.rmev); return; }
         const rt = e.target.closest('[data-rmtd]'); if (rt) { todos.splice(+rt.dataset.rmtd, 1); saveTodos(); return; }
         if (e.target.closest('[data-addev]')) {
-          const tm = p.querySelector('[data-q=time]').value, ti = p.querySelector('[data-q=title]').value.trim(), dd = +p.querySelector('[data-q=day]').value;
-          if (!ti || !tm) return;
+          const tm = p.querySelector('[data-q=time]').value, ti = p.querySelector('[data-q=title]').value.trim(), dv = p.querySelector('[data-q=date]').value;
+          if (!ti || !tm || !/^\d{4}-\d{2}-\d{2}$/.test(dv)) return;
           const [hh, mm] = tm.split(':').map(Number);
-          const at = new Date(); at.setDate(at.getDate() + dd); at.setHours(hh, mm, 0, 0);
+          const [yy, mo, dd] = dv.split('-').map(Number);
+          const at = new Date(yy, mo - 1, dd, hh, mm, 0, 0); // local time on the chosen date
           RA.invoke('events.add', ti, at.getTime(), 3600000);
+          // Show the day it was added to, and the month that contains it.
+          selDay = dv === dayKeyOf(new Date()) ? null : dv;
+          viewMonth = new Date(yy, mo - 1, 1);
           document.activeElement && document.activeElement.blur();
         }
       });
