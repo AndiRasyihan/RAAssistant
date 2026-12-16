@@ -4,6 +4,11 @@ const { pathToFileURL } = require('url');
 const { dialog } = require('electron');
 const P = require('../../shared/prayer.js');
 
+// Prayers whose time is now (within 90 s): after sleep or a long gap a missed adhan is skipped, never played late.
+const DUE_MS = 90000;
+function dueKeys(times, now) { return P.PRAYERS.filter((k) => times && times[k] && now >= times[k] && now - times[k] < DUE_MS); }
+exports.dueKeys = dueKeys;
+
 exports.init = (ctx) => {
   const t = ctx.i18n.t;
   const S = () => ctx.settings();
@@ -82,11 +87,7 @@ exports.init = (ctx) => {
   function tick() {
     const st = recompute();
     if (st.mode === 'prayer') {
-      const now = Date.now();
-      for (const key of P.PRAYERS) {
-        const at = st.times[key];
-        if (now >= at && now - at < 90000) trigger(key, at);
-      }
+      for (const key of dueKeys(st.times, Date.now())) trigger(key, st.times[key]);
     } else if (st.mode === 'custom' && st.custom && st.custom.at - Date.now() < 30000 && st.custom.at > Date.now()) {
       const id = 'c' + st.custom.at;
       if (!fired.has(id)) { fired.add(id); setTimeout(() => ctx.toast({ kind: 'prayer', title: st.custom.title, body: t('prayer.custom'), icon: 'prayer', urgent: true }), st.custom.at - Date.now()); }

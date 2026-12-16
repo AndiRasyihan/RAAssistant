@@ -48,6 +48,8 @@
 
   // Adhan playback lives here because the island renderer is always alive.
   RA.on('adzan', (a) => {
+    // A play request is only honoured when fresh: a recreated/reloaded island must never start an old adhan.
+    if (a && a.play && Date.now() - (a.at || 0) > 20000) return;
     if (a && a.play) {
       audio.src = a.src; audio.volume = Math.max(0, Math.min(1, a.volume == null ? 0.8 : a.volume));
       audio.play().catch(() => {});

@@ -51,3 +51,17 @@ test('Hijri date (Umm al-Qura) is available', () => {
   const h = P.hijri(new Date(Date.UTC(2026, 2, 20, 5)), 'Asia/Jakarta');
   assert.ok(h && h.m === 10 && h.d >= 1 && h.d <= 2, JSON.stringify(h)); // 1 Syawal 1447 ≈ 20 Mar 2026
 });
+
+test('adhan is due only at prayer time: not after sleep, a long gap, or between prayers', () => {
+  const { dueKeys } = require('../app/main/features/worship.js');
+  const P = require('../app/shared/prayer.js');
+  const loc = { lat: -5.1477, lon: 119.4327, tz: 'Asia/Makassar' };
+  const day = P.compute(loc, 2026, 12, 17);
+  const times = Object.fromEntries(P.ORDER.map((k) => [k, day[k].getTime()]));
+  assert.deepStrictEqual(dueKeys(times, times.dzuhur + 10000), ['dzuhur']);
+  assert.deepStrictEqual(dueKeys(times, times.dzuhur - 1000), []);
+  assert.deepStrictEqual(dueKeys(times, times.dzuhur + 5 * 60000), []);     // woke from sleep 5 min later
+  assert.deepStrictEqual(dueKeys(times, (times.dzuhur + times.ashar) / 2), []);
+  assert.deepStrictEqual(dueKeys(times, times.terbit + 1000), []);           // sunrise/imsak never play adhan
+  assert.deepStrictEqual(dueKeys(null, Date.now()), []);
+});
