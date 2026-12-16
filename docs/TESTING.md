@@ -1,6 +1,6 @@
 # RA Assistant – checklist pengujian (QA)
 
-Versi: **0.2.5** · Diuji: 2 Des 2026 · Windows 11 Home 26300 · laptop pengembang (1920×1080).
+Versi: **0.2.6** · Diuji: 17 Des 2026 · Windows 11 Home 26300 · laptop pengembang (1920×1080).
 
 Status: ✅ lulus · ⚠️ lulus dengan catatan · ❌ gagal · ⏭️ belum diuji di putaran ini (lulus di putaran sebelumnya).
 
@@ -69,6 +69,22 @@ Uji beban campuran 30 menit di 0.2.4 (versi terpasang): pengawas CPU yang baru m
 | 22 | Teks berjalan di panel tab yang **tertutup**, tab tidak aktif dan kotak toast kosong tetap beranimasi; tanpa GPU tiap frame menggambar ulang jendela transparan 760×560 | Semua animasi yang tak terlihat dijeda (panel tertutup, tab non-aktif, toast kosong, bar ringkas di bawah toast/panel, glow saat notch) |
 | — | Hasil | Island ringkas **4–5,6 % → 0,3 %**, notch browser **17–20 % → 0,4 %**, animasi perangkat 14,7 % → 11,5 % satu core; `qa:perf` kini punya kasus "notch browser" (0 animasi, ≤4 %). Uji beban campuran 30 menit di versi terpasang (demo perangkat, semua tab, fokus, peluncuran kedua, Wi‑Fi putus-sambung ×3, badai event perangkat 60 dtk): rata-rata **0,41 %** CPU total (0.2.4: 1,12 %), puncak 1,58 %, tidak ada proses >5 % CPU total, 0 RUNAWAY |
 
+### Putaran 0.2.6 (malam, otomatis)
+
+| # | Bug (laporan) | Penyebab | Perbaikan & uji |
+| --- | --- | --- | --- |
+| 23 | Hover membuka island tapi **isi panel kosong**; tooltip tab salah ikon | Musik + glow tema + kedip mata membuat island ±17 % satu core → pengawas perf menjeda *semua* animasi, termasuk fade-in panel yang membeku di opacity 0, lalu memuat ulang island berulang. Tooltip bawaan meleset di jendela transparan ber-zoom | Jeda hanya animasi tak berujung (dibatalkan saat panel dibuka), reload maks. 1×/30 mnt, fade-in tak pernah dari 0; tooltip sendiri. Biaya island saat musik 11–17 % → ±4–5 % satu core. `qa:ui`: semua tab berisi (normal / saat calm / saat asleep), tooltip = nama tab |
+| 24 | **Adzan berbunyi tiba-tiba** di luar waktu | `adzan` disimpan sebagai state; setiap island dibuat ulang (crash, reload perf, ganti bahasa) state lama diputar lagi | Tidak diputar ulang saat boot; permintaan >20 dtk diabaikan; logika "jatuh tempo" diuji (tidak telat setelah sleep, tidak di antara waktu sholat). `qa:ui`: island dibuat ulang → adzan tidak berbunyi |
+| 25 | Pertanyaan agen hanya tampil **"ask user"** | Copilot kini memakai `ask_user` terstruktur (`message` + `requestedSchema`) | Parser membaca pesan + pilihan (enum/oneOf/boolean); format lama tetap didukung. Unit test + `qa:ui` |
+| 26 | **"+1 gelas" tidak bisa diklik**, island malah terbuka | Hover membuka panel setelah 160 ms; pengecualian hanya untuk toast pertanyaan agen | Selama toast tampil, hover tidak membuka panel (dibuka setelah toast selesai). `qa:ui`: hover → tidak terbuka, tombol terkena klik |
+| 27 | Agenda di **tanggal selain hari ini** bermasalah | Form tambah mengabaikan tanggal yang dipilih (hanya hari ini…+6); agenda >35 hari tidak pernah ditampilkan | Input tanggal mengikuti pilihan; semua agenda lokal −62…+400 hari ditampilkan. `qa:ui`: tambah 10 hari lagi 09:30 → tersimpan & tampil; 50 hari lagi tampil |
+| 28 | **Ikon tak terlihat** (speaker OSD hitam di atas hitam), "semuanya" | SVG tanpa `fill` jatuh ke hitam; teks `#fff` di atas aksen terang; aksen/merah/kuning/biru hardcode di tema Embun; `--muted` kurang di Laguna; sampul terang di Warna Sampul; mata maskot gelap | Ikon mewarisi `currentColor`; token turunan per tema (`--on-accent`, `--accent-ink`, `--muted`, `--danger/warn/info-ink`), warna mata disesuaikan, tint sampul lebih gelap. **Audit otomatis** 5 tema × 7 aksen × pil/notch × 5 sampul × 7 warna mata atas ringkas/OSD/toast/perangkat/pertanyaan/semua tab + Pengaturan × 7 aksen → 0 gagal (teks ≥4,5:1, ikon ≥3:1) |
+| 29 | Belum ada **notifikasi pembaruan** | — | Cek GitHub Releases (mulai + 6 jam, diam saat offline); island + tray + Pengaturan › Tentang; Perbarui (SHA-512 dari `latest.yml`, pasang senyap, buka lagi) / Nanti / Lewati. `qa-update.js` dengan rilis palsu lokal 0.2.7: notifikasi → pasang → v0.2.7 berjalan ✅ 4/4 |
+
+Ringan (versi terpasang, 15 mnt beban ringan: demo perangkat, semua tab, fokus, peluncuran kedua): CPU total rata-rata **0,73 %** (0.2.5: 1,43–1,5 %), puncak 1,59 %, tidak ada proses >5 %; memori privat 270 MB (0.2.5: 269 MB). `qa:perf` 18/18: ringkas 12,4 % → 3,5 %, ringkas+musik 11,4 % → 4,6 % satu core.
+
+Belum diuji fisik (tanpa interaksi pengguna): klik mouse sungguhan, suara adzan sungguhan, sleep fisik.
+
 ## Ketahanan & sumber daya (versi terpasang)
 
 | Item | Hasil |
@@ -117,6 +133,9 @@ Uji beban campuran 30 menit di 0.2.4 (versi terpasang): pengawas CPU yang baru m
 ```powershell
 npm test                     # unit test
 npm run qa:lifecycle         # RA harus sedang berjalan
+npm run qa:ui                # 13 cek UI + audit kontras (±23 rb cek)
+npm run qa:perf              # CPU per keadaan island
+node scripts/qa-update.js <folder rilis uji> <versi>   # alur pembaruan lewat rilis palsu lokal
 & "$env:LOCALAPPDATA\Programs\RA Assistant\RA Assistant.exe" --qa-stress   # lalu lihat %APPDATA%\RAAssistant\events.log
 & "$env:LOCALAPPDATA\Programs\RA Assistant\RA Assistant.exe" --qa-devices  # bingkai animasi di %TEMP%\ra_dv
 & "$env:LOCALAPPDATA\Programs\RA Assistant\RA Assistant.exe" --qa-tabs     # bingkai semua tab di %TEMP%\ra_tabs

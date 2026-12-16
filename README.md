@@ -7,7 +7,7 @@ Dibangun dengan Electron + JavaScript biasa. Semua fitur khusus Windows memakai 
 
 ## Instal (.exe) — cara termudah
 
-1. Unduh **`RA Assistant Setup 0.2.0.exe`** dari halaman
+1. Unduh **`RA Assistant Setup <versi>.exe`** dari halaman
    [Releases](https://github.com/AndiRasyihan/RAAssistant/releases) (atau buat sendiri, lihat di bawah).
 2. Jalankan. Installer **tidak perlu admin**: dipasang untuk akun Anda saja di
    `%LOCALAPPDATA%\Programs\RA Assistant`, plus pintasan Start Menu & Desktop.
@@ -15,6 +15,9 @@ Dibangun dengan Electron + JavaScript biasa. Semua fitur khusus Windows memakai 
    *"Windows protected your PC"* → klik **More info → Run anyway**. Bila **Smart App Control** aktif, aplikasi tanpa
    tanda tangan bisa diblokir; gunakan cara "dari kode sumber" di bawah (versi `electron.exe` bawaan lolos SAC).
 4. RA berjalan otomatis setelah dipasang dan setiap Windows dinyalakan (bisa dimatikan di *Pengaturan → Umum*).
+5. **Pembaruan**: RA memeriksa GitHub Releases saat dibuka & tiap 6 jam. Bila ada versi baru, island, tray dan
+   *Pengaturan → Tentang* menampilkannya; klik **Perbarui** → unduh, cek checksum, pasang senyap, RA terbuka lagi.
+   Bisa **Nanti** (24 jam) / **Lewati versi ini**, atau dimatikan di *Pengaturan → Tentang*.
 
 **Mencopot**: *Settings → Apps → Installed apps → RA Assistant → Uninstall*. Folder program, semua pintasan (termasuk
 autostart) dan entri registry dihapus; installer bertanya apakah pengaturan & data (`%APPDATA%\RAAssistant`,
