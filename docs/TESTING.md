@@ -1,6 +1,6 @@
 # RA Assistant – checklist pengujian (QA)
 
-Versi: **0.2.6** · Diuji: 17 Des 2026 · Windows 11 Home 26300 · laptop pengembang (1920×1080).
+Versi: **0.2.7** · Diuji: 17 Des 2026 · Windows 11 Home 26300 · laptop pengembang (1920×1080).
 
 Status: ✅ lulus · ⚠️ lulus dengan catatan · ❌ gagal · ⏭️ belum diuji di putaran ini (lulus di putaran sebelumnya).
 
@@ -85,6 +85,22 @@ Ringan (versi terpasang, 15 mnt beban ringan: demo perangkat, semua tab, fokus, 
 
 Belum diuji fisik (tanpa interaksi pengguna): klik mouse sungguhan, suara adzan sungguhan, sleep fisik.
 
+### Putaran 0.2.7 ("animasi maskot & loading makin patah-patah")
+
+Penyebab: demi hemat CPU (0.2.4–0.2.6) semua animasi berulang dibuat bertahap 2–8 fps, di atas komposisi perangkat lunak (tanpa GPU), sehingga setiap frame menggambar ulang seluruh jendela island.
+
+Diukur di versi terpasang dengan `--qa-fps` (frame berbeda per detik lewat capturePage, CPU % satu core):
+
+| Mode | Spinner agen | Maskot menari + equalizer | Catatan |
+| --- | --- | --- | --- |
+| 0.2.6 (bertahap) | 7,6–9 fps · 6 % | 12–19 fps · 9–11 % | patah-patah |
+| GPU dinyalakan | 30 fps · island 12 % + GPU 10 % | 52 fps · GPU 13 % | +90 MB RAM proses GPU → **ditolak** |
+| **0.2.7 Halus** (bawaan) | **30 fps** · 9–11 % | **30 fps** · 14 % | 30 dtk setelah ada perubahan / saat kursor di island |
+| 0.2.7 Halus, island tenang | 15 fps · 7 % | 30 fps saat musik berganti | otomatis setelah 30 dtk tanpa perubahan |
+| 0.2.7 Hemat (opsional) | 9 fps · 6 % | 19 fps · 11 % | *Pengaturan → Tampilan → Animasi* |
+
+Caranya: semua animasi berulang berjalan pada satu kisi frame bersama (1/30 dtk, saat tenang 1/15 dtk) sehingga perubahannya jatuh di frame yang sama; equalizer memakai `transform` (tanpa relayout); teks berjalan ikut kisi itu; pengawas perf baru bertindak di island bila >25 % (animasi terlihat tidak lagi dijeda). Hasil pemakaian normal (agen bekerja terus, island tenang): **0,94 % CPU total**, memori Electron 181 MB + 1 helper 143 MB. `qa:perf` 18/18, `qa:ui` 13/13 (juga memperbaiki teks waktu sholat yang sudah lewat: dulu dipudarkan → kontras kurang), `qa:lifecycle` 13/13, `npm test` 39/39.
+
 ## Ketahanan & sumber daya (versi terpasang)
 
 | Item | Hasil |
@@ -135,6 +151,7 @@ npm test                     # unit test
 npm run qa:lifecycle         # RA harus sedang berjalan
 npm run qa:ui                # 13 cek UI + audit kontras (±23 rb cek)
 npm run qa:perf              # CPU per keadaan island
+& "$env:LOCALAPPDATA\Programs\RA Assistant\RA Assistant.exe" --qa-fps   # fps + CPU animasi → %TEMP%\ra_fps.json
 node scripts/qa-update.js <folder rilis uji> <versi>   # alur pembaruan lewat rilis palsu lokal
 & "$env:LOCALAPPDATA\Programs\RA Assistant\RA Assistant.exe" --qa-stress   # lalu lihat %APPDATA%\RAAssistant\events.log
 & "$env:LOCALAPPDATA\Programs\RA Assistant\RA Assistant.exe" --qa-devices  # bingkai animasi di %TEMP%\ra_dv

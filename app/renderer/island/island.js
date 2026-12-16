@@ -9,6 +9,9 @@
     body.classList.toggle('notch', S.appearance.style === 'notch' || !!RA.layoutNotch);
     for (const c of [...body.classList]) if (c.startsWith('theme-')) body.classList.remove(c);
     body.classList.add('theme-' + S.appearance.theme);
+    RA.motion = RA.qaMotion || S.appearance.motion || 'smooth';
+    body.classList.toggle('motion-smooth', RA.motion === 'smooth');
+    body.classList.toggle('motion-eco', RA.motion !== 'smooth');
     document.documentElement.style.setProperty('--accent', S.appearance.accent);
     if (!/^cover/.test(S.appearance.theme)) document.documentElement.style.setProperty('--cover', S.appearance.accent);
     RA.applyInk && RA.applyInk();
@@ -28,6 +31,7 @@
     RA.S = init.settings;
     RA.st = Object.assign(init.state || {}, RA.st);
     RA.ver = init.version;
+    RA.qaMotion = init.qaMotion || '';
     RA.layoutNotch = !!(RA.st.layout && RA.st.layout.notch);
     applyLook();
     RA.buildTabs();

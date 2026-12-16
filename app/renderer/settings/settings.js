@@ -187,6 +187,7 @@
       group(L('Warna', 'Colour'),
         item(L('Tema', 'Theme'), L('“Warna Sampul” mewarnai island dari sampul album; “Pendar Sampul” memberi tepi bercahaya dari warna sampul.', '“Cover Tint” tints the island from the album art; “Cover Glow” adds a glowing edge in the cover colour.'), null),
         item('', '', themes, { col: true }),
+        item(L('Animasi', 'Motion'), L('Halus: maskot, spinner & equalizer ±30 fps (sedikit lebih banyak CPU saat beranimasi, 0 saat diam). Hemat: ±5 fps.', 'Smooth: mascot, spinner & equalizer at ~30 fps (a little more CPU while animating, none when idle). Eco: ~5 fps.'), seg('appearance.motion', [['smooth', L('Halus', 'Smooth')], ['eco', L('Hemat', 'Eco')]])),
         item(L('Warna aksen', 'Accent colour'), L('Dipakai untuk tab aktif, progres, dan penanda.', 'Used for the active tab, progress and markers.'), swatches('appearance.accent', ACCENTS, (c) => { document.documentElement.style.setProperty('--accent', c); RA.applyInk && RA.applyInk(); }))
       )
     ];

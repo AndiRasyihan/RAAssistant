@@ -68,7 +68,11 @@
         if (!inner) { inner = document.createElement('span'); inner.className = 'mqi'; while (el.firstChild) inner.appendChild(el.firstChild); el.appendChild(inner); }
         el.classList.add('mq');
         inner.style.setProperty('--mq', -over + 'px');
-        inner.style.setProperty('--mqd', (3 + over / 28).toFixed(1) + 's');
+        const mqd = 3 + over / 28;
+        inner.style.setProperty('--mqd', mqd.toFixed(1) + 's');
+        // one step per frame of the motion budget (30 fps smooth / 6 fps eco)
+        inner.style.setProperty('--mqs', Math.max(2, Math.round(+mqd.toFixed(1) * (document.body.classList.contains('motion-eco') ? 6 : 30))));
+        RA.alignSoon && RA.alignSoon();
       } else if (inner) {
         el.classList.remove('mq');
         while (inner.firstChild) el.insertBefore(inner.firstChild, inner);
@@ -155,6 +159,9 @@
       RA.$('#slotCenter').innerHTML = center;
       RA.$('#slotRight').innerHTML = right;
       RA.applyMascot && RA.applyMascot();
+      RA.alignSoon();
+      const kind = (top ? top.id : '-') + '|' + content;
+      if (kind !== RA._kind) { RA._kind = kind; RA.wake(); }
     }
     RA.compactW = w;
     RA.$('#shrinkClock') || RA.$('#island').appendChild(RA.el('<div id="shrinkClock"></div>'));
@@ -275,6 +282,7 @@
   RA.pointerInside = false;
   RA.setPointer = (inside) => {
     RA.pointerInside = inside;
+    if (inside) RA.wake && RA.wake();
     clearTimeout(hoverT); clearTimeout(leaveT);
     if (inside) {
       if (RA.mode === 'shrink' || RA.mode === 'peek' || RA.mode === 'browser') return; // main switches mode first
@@ -426,6 +434,29 @@
     function done() { clearTimeout(t); if (toastShowing !== item) return; if (item.interactive) window.ra.focus(false); nextToast(); }
     item._done = done;
   }
+  // Put every endless stepped loop on one shared frame grid (1/30 s in smooth mode) so their step changes
+  // coincide: the window is composited ~30x/s instead of once per loop per step.
+  RA.alignFrames = () => {
+    const grid = document.body.classList.contains('motion-smooth') ? 1000 / 30 : 50;
+    for (const a of document.getAnimations()) {
+      try {
+        const tm = a.effect.getComputedTiming();
+        if (a.playState !== 'running' || a.startTime == null || (tm.iterations !== Infinity && tm.activeDuration < 2000)) continue;
+        const s = Math.round(a.startTime / grid) * grid;
+        if (Math.abs(s - a.startTime) > 0.5) a.startTime = s;
+      } catch {}
+    }
+  };
+  let alignQueued = false;
+  RA.alignSoon = () => { if (alignQueued) return; alignQueued = true; setTimeout(() => { alignQueued = false; RA.alignFrames(); }, 60); };
+  // Full 30 fps while something just changed or the user is near the island; 15 fps once it has been
+  // unchanged for 30 s (a spinner can run for an hour while an agent works).
+  let settleT = null;
+  RA.wake = () => {
+    if (document.body.classList.contains('settled')) { document.body.classList.remove('settled'); RA.alignSoon(); }
+    clearTimeout(settleT);
+    settleT = setTimeout(() => { if (!RA.expanded && !RA.pointerInside) { document.body.classList.add('settled'); RA.alignSoon(); } else RA.wake(); }, 30000);
+  };
   RA.dismissToast = () => toastShowing && toastShowing._done && toastShowing._done();
   // Perf watchdog hooks (main/perf.js): what the island is doing, and a way to calm it down.
   RA.perfInfo = () => {

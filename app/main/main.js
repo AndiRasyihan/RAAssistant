@@ -14,8 +14,6 @@ app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,Media
 // SwiftShader (vk_swiftshader.dll) is unsigned and gets blocked by Smart App Control; never fall back to it.
 app.commandLine.appendSwitch('disable-software-rasterizer');
 app.commandLine.appendSwitch('use-angle', 'd3d11');
-// The island is mostly static UI; software compositing saves a whole GPU process (~100 MB).
-if (!process.argv.includes('--gpu')) app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 if (!app.requestSingleInstanceLock()) {
@@ -56,6 +54,9 @@ const paths = {
   cache: path.join(process.env.LOCALAPPDATA || app.getPath('temp'), 'RAAssistant', 'Cache')
 };
 const settings = new JsonStore(path.join(paths.userData, 'settings.json'), DEFAULTS);
+// Software compositing: measured, GPU compositing costs ~+90 MB and slightly more CPU for this small transparent
+// window. Motion smoothness is a CSS frame budget instead (appearance.motion: smooth ~30 fps | eco ~5 fps).
+if (!process.argv.includes('--gpu')) app.disableHardwareAcceleration();
 // Tabs added in later versions are appended to a saved tab list.
 for (const t of DEFAULTS.behaviour.tabs) if (!settings.data.behaviour.tabs.some((x) => x.id === t.id)) settings.data.behaviour.tabs.push({ ...t });
 const data = new JsonStore(path.join(paths.userData, 'data.json'), {
@@ -278,6 +279,7 @@ function toggleForcedHidden() {
 function computeMode() {
   const b = settings.get('behaviour');
   const fg = view.fg;
+  if (view.qaNormal) return 'normal'; // QA measurements: keep the pill visible regardless of the foreground window
   if (view.forcedHidden) return 'hidden';
   if (b.visibility === 'hidden' && !view.trayShown) return 'hidden';
   const exe = (fg.exe || '').toLowerCase();
@@ -540,7 +542,9 @@ ipcMain.on('ra:pill-move', (e, dx, dy) => {
   pillWin.setPosition(b.x + dx, b.y + dy);
 });
 
-ctx.handle('init', () => ({ settings: settings.data, state: stateCache, lang: i18n.getLang(), platform: process.platform, version: require('../../package.json').version }));
+function motionMode() { return process.env.RA_QA_MOTION || (settings.get('appearance.motion') === 'eco' ? 'eco' : 'smooth'); }
+ctx.motion = motionMode;
+ctx.handle('init', () => ({ settings: settings.data, state: stateCache, lang: i18n.getLang(), platform: process.platform, version: require('../../package.json').version, qaMotion: process.env.RA_QA_MOTION || '' }));
 ctx.handle('settings.set', (p, v) => {
   settings.set(p, v);
   return true;
@@ -883,6 +887,40 @@ async function qaUi() {
   evlog('qa ui done');
 }
 
+// QA: `--qa-fps` (second launch): visible frame rate of the compact pill (distinct frames/s via capturePage)
+// plus CPU and memory, for spinner (busy agent) and dancing mascot + equalizer (music). Writes %TEMP%\ra_fps.json.
+async function qaFps() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ex = (js) => island.webContents.executeJavaScript(js, true);
+  const crypto = require('crypto');
+  const cum = () => { const o = {}; for (const m of app.getAppMetrics()) o[m.pid] = { t: m.type, c: m.cpu.cumulativeCPUUsage, mb: (m.memory.privateBytes || m.memory.workingSetSize) / 1024 }; return o; };
+  const out = { motion: motionMode(), gpu: app.getGPUFeatureStatus().gpu_compositing, scenes: [] };
+  view.qaNormal = true; applyVisibility(true);
+  const scenes = [
+    ['busy agent spinner', () => ctx.state('agents', { list: [{ key: 'qa:fps', source: 'copilot', sourceLabel: 'Copilot app', title: 'QA', status: 'busy', step: 'Running tests', startedAt: Date.now() }] })],
+    ['music: mascot dance + equalizer', () => { ctx.state('agents', { list: [] }); bus.emit('media', { t: 'media', app: 'Spotify.exe', title: 'QA', artist: 'RA', status: 4, pos: 30, dur: 240, newTrack: true }); }]
+  ];
+  for (const [name, setup] of scenes) {
+    setup(); await ex('RA.pins = 0; RA.expand(false); RA.refresh(); 1'); await wait(2500);
+    if (process.env.RA_QA_SETTLED) { await ex("document.body.classList.add('settled'); RA.alignFrames(); 1"); await wait(300); }
+    const r = await ex("(() => { const b = document.getElementById('island').getBoundingClientRect(); const z = RA.zoom || 1; return { x: Math.round(b.x * z), y: Math.round(b.y * z), width: Math.round(b.width * z), height: Math.round(b.height * z) }; })()");
+    // CPU over 10 s without capturing (capturing itself costs CPU)
+    const a = cum(), t0 = Date.now(); await wait(10000); const b = cum(), dt = (Date.now() - t0) / 1000;
+    const cpu = {}, mem = {};
+    for (const pid of Object.keys(b)) { if (!a[pid]) continue; const k = b[pid].t.toLowerCase(); cpu[k] = Math.round(((cpu[k] || 0) + (b[pid].c - a[pid].c) / dt * 100) * 10) / 10; mem[k] = Math.round((mem[k] || 0) + b[pid].mb); }
+    // frames: distinct images over 3 s
+    let last = '', distinct = 0, shots = 0; const f0 = Date.now();
+    while (Date.now() - f0 < 3000) { const img = await island.webContents.capturePage(r); const h = crypto.createHash('md5').update(img.toBitmap()).digest('hex'); shots++; if (h !== last) { distinct++; last = h; } }
+    const secs = (Date.now() - f0) / 1000;
+    const anims = await ex("document.getAnimations().filter((a) => a.playState === 'running').map((a) => { let t = ''; try { const c = a.effect.getComputedTiming(); t = ' ph=' + (((a.currentTime || 0) % 33.333)).toFixed(1) + ' it=' + c.iterations; } catch (e) { t = ' ?'; } return (a.animationName || '?') + t; })");
+    out.scenes.push({ name, fps: Math.round(distinct / secs * 10) / 10, captureRate: Math.round(shots / secs), cpu, mem, anims });
+  }
+  ctx.state('agents', { list: [] }); bus.emit('media', { t: 'media', app: 'Spotify.exe', title: 'QA', artist: 'RA', status: 2, pos: 30, dur: 240 });
+  view.qaNormal = false; applyVisibility(true);
+  fs.writeFileSync(path.join(require('os').tmpdir(), 'ra_fps.json'), JSON.stringify(out, null, 1));
+  evlog('qa fps done');
+}
+
 let agents = null;
 // While locked / in standby nothing on screen needs animating; resume a moment after wake so the
 // wake-up burst (device re-scan, network reconnect) isn't stacked with animation work.
@@ -955,6 +993,7 @@ app.on('second-instance', (e, argv) => {
   if ((argv || []).includes('--qa-perf')) { qaPerf().catch((err) => errlog('qa-perf', err)); return; }
   if ((argv || []).includes('--qa-profile')) { qaProfile().catch((err) => errlog('qa-profile', err)); return; }
   if ((argv || []).includes('--qa-update-install')) { if (ctx.updateInstall) ctx.updateInstall().then((r) => evlog('qa update install: ' + JSON.stringify(r))); return; }
+  if ((argv || []).includes('--qa-fps')) { qaFps().catch((err) => errlog('qa-fps', err)); return; }
   if ((argv || []).includes('--qa-ui')) { qaUi().catch((err) => { errlog('qa-ui', err); try { fs.writeFileSync(path.join(require('os').tmpdir(), 'ra_ui.json'), JSON.stringify({ error: String(err && err.stack || err) })); } catch {} }); return; }
   if ((argv || []).includes('--qa-focus')) {
     // Same path as clicking a text field in the island: focusable on, then off.

@@ -109,7 +109,7 @@
     for (const s of document.querySelectorAll('svg.rae')) {
       const fe = s.dataset.fixed;
       const k = fe ? fe + '||' + acc : key;
-      if (s.dataset.k !== k) { s.innerHTML = fe ? build(fe, null, acc) : build(e, badge, acc); s.dataset.k = k; }
+      if (s.dataset.k !== k) { s.innerHTML = fe ? build(fe, null, acc) : build(e, badge, acc); s.dataset.k = k; RA.alignSoon && RA.alignSoon(); }
       s.style.setProperty('--ec', eyeInk(COLOR[fe || e] || (RA.S ? RA.S.mascot.eye : '#5eead4')));
       if (fe) continue;
       const g = s.querySelector('.eyes-g');

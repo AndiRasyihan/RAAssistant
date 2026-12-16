@@ -9,7 +9,8 @@ module.exports = {
     theme: 'graphite',        // graphite | frost | lagoon | covertint | coverglow
     accent: '#8b7cff',
     size: 'auto',             // auto | 75 | 90 | 100 | 115 | 130
-    monitor: 'primary'        // primary | <display id>
+    monitor: 'primary',       // primary | <display id>
+    motion: 'smooth'          // smooth (GPU compositing) | eco (software, stepped loops); applied on restart
   },
   behaviour: {
     visibility: 'always',     // always | activity | hidden

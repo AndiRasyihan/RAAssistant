@@ -10,7 +10,7 @@ function detect(streaks, samples, limit, need = 3) {
   const seen = new Set();
   for (const s of samples) {
     seen.add(s.label);
-    const n = s.pct > limit ? (streaks.get(s.label) || 0) + 1 : 0;
+    const n = s.pct > (s.limit || limit) ? (streaks.get(s.label) || 0) + 1 : 0;
     streaks.set(s.label, n);
     if (n === need) out.push(s);
   }
@@ -21,6 +21,8 @@ function detect(streaks, samples, limit, need = 3) {
 function createPerf(o) {
   const { app, BrowserWindow, getSys, getIsland, userData, evlog, onRunaway } = o;
   const LIMIT = o.limit || 15;          // % of one core
+  // The island's visible ~30 fps motion may use up to ~15 %; only clearly runaway loads are acted on there.
+  const limitFor = (label) => (label === 'renderer:island' ? Math.max(LIMIT, 25) : LIMIT);
   const file = path.join(userData, 'perf.log');
   const counters = { ipc: {}, state: {} };
   const streaks = new Map();
@@ -86,7 +88,7 @@ function createPerf(o) {
     // A compact line every minute keeps a baseline without growing the log much.
     const line = samples.filter((s) => s.pct >= 1).map((s) => `${s.label}=${s.pct}%`).join(' ');
     if (history.length === 6 && Date.now() - (sample.lastMinute || 0) > 60000) { sample.lastMinute = Date.now(); if (line !== lastLine) { log('sample ' + (line || 'idle')); lastLine = line; } }
-    for (const s of detect(streaks, samples, LIMIT)) runaway(s);
+    for (const s of detect(streaks, samples.map((x) => ({ ...x, limit: limitFor(x.label) })), LIMIT)) runaway(s);
   }
 
   async function runaway(s) {
@@ -96,7 +98,7 @@ function createPerf(o) {
     const top = (obj) => Object.entries(obj || {}).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k}:${v}`).join(',');
     const h = history.map((x) => x.samples.find((y) => y.label === s.label)).filter(Boolean).map((y) => y.pct).join('/');
     const last = history[history.length - 1] || {};
-    log(`RUNAWAY ${s.label} pid ${s.pid} ${h}% (limit ${LIMIT}%) helper msgs [${top(last.helperMsgs)}] ipc [${top(last.ipc)}] state [${top(last.state)}] helper jobs [${helperInfo ? (helperInfo.jobs || []).join(',') : ''}] island ${island ? JSON.stringify(island) : '-'}`);
+    log(`RUNAWAY ${s.label} pid ${s.pid} ${h}% (limit ${limitFor(s.label)}%) helper msgs [${top(last.helperMsgs)}] ipc [${top(last.ipc)}] state [${top(last.state)}] helper jobs [${helperInfo ? (helperInfo.jobs || []).join(',') : ''}] island ${island ? JSON.stringify(island) : '-'}`);
     evlog(`perf: ${s.label} ${s.pct}% for 30 s (see perf.log)`);
     try { onRunaway && onRunaway(s, log); } catch {}
   }

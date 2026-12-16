@@ -71,10 +71,12 @@ body.expanded #compact, body.toasting #compact, body.osd #compact { opacity: 0; 
 .act .sub { color: var(--muted); }
 .art-mini { width: 22px; height: 22px; border-radius: 6px; background: var(--card) center/cover; flex: 0 0 auto; }
 .bars { display: flex; gap: 2px; align-items: flex-end; height: 14px; }
-.bars i { width: 3px; background: var(--accent); border-radius: 2px; animation: eq 1s ease-in-out infinite; }
-.bars i:nth-child(2) { animation-delay: -.25s; } .bars i:nth-child(3) { animation-delay: -.5s; } .bars i:nth-child(4) { animation-delay: -.75s; }
-.bars.paused i { animation: none; height: 3px; }
-@keyframes eq { 0%,100% { height: 3px; } 50% { height: 14px; } }
+.bars i { width: 3px; height: 14px; background: var(--accent); border-radius: 2px; transform-origin: 50% 100%; animation: eq 1s ease-in-out infinite; }
+.bars i:nth-child(2) { animation-delay: -.2667s; } .bars i:nth-child(3) { animation-delay: -.5333s; } .bars i:nth-child(4) { animation-delay: -.8s; } /* multiples of 1/30 s: bars change on the same frames */
+body.motion-eco .bars i:nth-child(2) { animation-delay: -.25s; } body.motion-eco .bars i:nth-child(3) { animation-delay: -.5s; } body.motion-eco .bars i:nth-child(4) { animation-delay: -.75s; }
+body.motion-eco .rae .note { animation-duration: 1s; }
+.bars.paused i { animation: none; transform: scaleY(.22); }
+@keyframes eq { 0%,100% { transform: scaleY(.22); } 50% { transform: scaleY(1); } } /* transform, not height: no relayout */
 .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .9s linear infinite; flex: 0 0 auto; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: 0 0 auto; }
@@ -152,7 +154,7 @@ body.expanded #expanded { opacity: 1; pointer-events: auto; transition-delay: .1
 .ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Running text for single-line labels that don't fit (see RA.marquee). */
 .mq { text-overflow: clip !important; }
-.mqi { display: inline-block; animation: mq var(--mqd, 6s) linear 4 alternate; }
+.mqi { display: inline-block; animation: mq var(--mqd, 6s) steps(var(--mqs, 180), jump-none) 4 alternate; }
 @keyframes mq { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(var(--mq, 0)); } }
 .empty { color: var(--muted); text-align: center; padding: 30px 10px; }
 
@@ -202,7 +204,7 @@ body.expanded #expanded { opacity: 1; pointer-events: auto; transition-delay: .1
 .pr-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .pr { background: var(--card); border-radius: 12px; padding: 8px; text-align: center; }
 .pr .n { font-size: 11px; color: var(--muted); } .pr .v { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.pr.next { outline: 1.5px solid var(--accent); } .pr.past { opacity: .5; }
+.pr.next { outline: 1.5px solid var(--accent); } .pr.past :is(.n, .t) { color: var(--muted); } .pr.past .t { font-weight: 500; } /* readable: no opacity fade */
 .big-time { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -1px; text-align: center; }
 .seg { display: inline-flex; background: var(--card); border-radius: 10px; padding: 2px; }
 .seg button { padding: 4px 10px; border-radius: 8px; font-size: 12px; color: var(--muted); }
@@ -247,7 +249,7 @@ body.blk .rae .bl { transform: scaleY(.1); }
 @keyframes zz { 0% { opacity: 0; transform: translate(0, 0); } 50% { opacity: 1; } 100% { opacity: 0; transform: translate(3px, -4px); } }
 .rae .dots circle { animation: dot 1.2s infinite; opacity: .3; } .rae .dots circle:nth-child(2) { animation-delay: .2s; } .rae .dots circle:nth-child(3) { animation-delay: .4s; }
 @keyframes dot { 30% { opacity: 1; } }
-.rae .note { animation: note 1s ease-in-out infinite alternate; } @keyframes note { to { transform: translateY(-2px); } }
+.rae .note { animation: note .5s ease-in-out infinite alternate; } @keyframes note { to { transform: translateY(-2px); } }
 .rae .qm { animation: pulse2 1.2s infinite; transform-box: fill-box; transform-origin: center; }
 .rae .sweat, .rae .tear { fill: #7dd3fc; animation: sweat 1.4s infinite; }
 @keyframes sweat { from { transform: translateY(0); opacity: 1; } to { transform: translateY(4px); opacity: 0; } }
@@ -263,16 +265,36 @@ body.notch #micBtn { top: 2px; }
 #micBtn.muted { background: #ef4444; }
 body.meeting #micBtn { display: grid; }
 
-/* ---- low-cost ambient loops ----
+/* ---- motion: "smooth" (GPU compositing, full frame rate on small transform/opacity layers) or "eco"
+   (software compositing: every frame repaints the whole transparent window, so endless loops step at a few fps). */
+body.motion-smooth .spin, body.motion-smooth .rae .spn, body.motion-smooth .bars i, body.motion-smooth .rae .bob,
+body.motion-smooth .rae .note, body.motion-smooth .dot.wait, body.motion-smooth .dot.rec, body.motion-smooth .rae .dots circle { will-change: transform, opacity; }
+/* smooth: ~30 fps on one shared clock (each frame costs a full-window software composite; 30 looks fluid
+   at this size and costs half of 60). Step counts = 30 x duration; equalizer, dance and note change together. */
+body.motion-smooth :is(.spin) { animation-timing-function: steps(27) !important; }
+body.motion-smooth .rae .spn { animation-timing-function: steps(42) !important; }
+body.motion-smooth .bars i { animation-timing-function: steps(30, jump-none) !important; }
+body.motion-smooth .rae .bob { animation-timing-function: steps(15, jump-none) !important; }
+body.motion-smooth .rae .note { animation-timing-function: steps(15, jump-none) !important; }
+body.motion-smooth :is(.dot.wait, .dot.rec, .rae .dots circle, .rae .qm) { animation-timing-function: steps(36) !important; }
+body.motion-smooth :is(.rae .pulse, .rae .blf) { animation-timing-function: steps(27) !important; }
+/* smooth but settled (pill unchanged for 30 s, not hovered): ~15 fps — still fluid, half the cost of 30. */
+body.motion-smooth.settled :is(.spin) { animation-duration: 1s !important; animation-timing-function: steps(15) !important; }
+body.motion-smooth.settled .rae .spn { animation-timing-function: steps(21) !important; }
+body.motion-smooth.settled .bars i { animation-timing-function: steps(15, jump-none) !important; }
+body.motion-smooth.settled :is(.rae .bob, .rae .note) { animation-duration: .6s !important; animation-timing-function: steps(9, jump-none) !important; }
+body.motion-smooth.settled :is(.dot.wait, .dot.rec, .rae .dots circle, .rae .qm) { animation-timing-function: steps(18) !important; }
+body.motion-smooth.settled :is(.rae .pulse, .rae .blf) { animation-duration: .8s !important; animation-timing-function: steps(12) !important; }
+/* ---- low-cost ambient loops (eco) ----
    The island renders without a GPU (software compositing), so every animation frame is a full repaint. Endless
    ambient loops therefore step at ~6–12 fps instead of 60; one-shot UI transitions stay smooth. */
 /* theme glow is static: an animated box-shadow blur was half of all island CPU */
-.spin, .rae .spn, .rae .stars path { animation-duration: 1.6s !important; animation-timing-function: steps(8) !important; }
-.bars i { animation-timing-function: steps(4, jump-none) !important; } /* bars change together: 4 repaints/s */
-.dot.wait, .dot.rec, .rae .dots circle, .rae .qm, .rae .pulse, .rae .blx { animation-timing-function: steps(6) !important; }
-.rae .blf { animation-timing-function: steps(9) !important; }
-.rae .bob, .rae .note { animation-timing-function: steps(2, jump-none) !important; }
-.rae .zz, .rae .sweat, .rae .tear { animation-timing-function: steps(14) !important; }
+body.motion-eco :is(.spin, .rae .spn, .rae .stars path) { animation-duration: 1.6s !important; animation-timing-function: steps(8) !important; }
+body.motion-eco .bars i { animation-timing-function: steps(4, jump-none) !important; } /* bars change together: 4 repaints/s */
+body.motion-eco :is(.dot.wait, .dot.rec, .rae .dots circle, .rae .qm, .rae .pulse, .rae .blx) { animation-timing-function: steps(6) !important; }
+body.motion-eco .rae .blf { animation-timing-function: steps(9) !important; }
+body.motion-eco :is(.rae .bob, .rae .note) { animation-timing-function: steps(2, jump-none) !important; }
+body.motion-eco :is(.rae .zz, .rae .sweat, .rae .tear) { animation-timing-function: steps(14) !important; }
 
 /* ------------------------------------------------------------- device & connection notices */
 #toast.dvbox { display: block; padding: 0; }
