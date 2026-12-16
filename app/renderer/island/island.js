@@ -81,6 +81,7 @@
     if (it.kind === 'prayer') it.onClick = () => RA.expand(true, 'prayer');
     if (it.kind === 'phonetext') it.actions = [{ label: RA.t('common.copy'), pri: true, run: () => RA.invoke('copyText', it.text) }];
     if (it.kind === 'shelf') it.onClick = () => RA.expand(true, 'shelf');
+    if (it.kind === 'update') it.actions = [{ label: RA.t('update.now'), pri: true, run: () => RA.invoke('update.install') }, { label: RA.t('update.later'), run: () => RA.invoke('update.later') }, { label: RA.t('update.skip'), run: () => RA.invoke('update.skip') }]; if (it.kind === 'update') { it.w = 540; it.h = 70; }
     if (it.kind === 'capture' && it.file) { it.onClick = () => RA.invoke('showItem', it.file); }
     RA.toast(it);
   });
@@ -112,6 +113,15 @@
     const mb = (n) => (n / 1048576).toFixed(1);
     return { pri: 30, w: 340, html: `<div class="act"><span style="width:16px">${RA.icons.download}</span><span class="txt">${RA.esc(x.name)} <span class="sub">${mb(x.size)} MB · ${mb(x.speed)} MB/s${d.length > 1 ? ' · +' + (d.length - 1) : ''}</span></span></div>` };
   });
+
+  // ---- update download progress
+  RA.activity('update', () => {
+    const u = RA.st.update;
+    if (!u || (u.status !== 'downloading' && u.status !== 'installing')) return null;
+    const pct = Math.round((u.progress || 0) * 100);
+    return { pri: 60, w: 320, html: `<div class="act"><span style="width:16px">${RA.icons.download}</span><span class="txt">${RA.esc(RA.t('update.available'))} v${RA.esc(u.version)} <span class="sub">${u.status === 'installing' ? RA.L('memasang?', 'installing?') : pct + '%'}</span></span></div>` };
+  });
+  RA.on('update', () => RA.refresh());
 
   // ---- idle mascot
   RA.activity('idle', () => {

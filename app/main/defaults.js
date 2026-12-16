@@ -95,6 +95,7 @@ module.exports = {
     skipPasswordManagers: true,
     enabled: false
   },
+  update: { auto: true, skip: '', remindUntil: 0 },  // GitHub Releases check at start + every 6 h
   agents: {
     copilot: true,
     vscode: true,

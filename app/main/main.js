@@ -142,6 +142,8 @@ function evlog(msg) {
   dlog('EV', msg);
 }
 ctx.evlog = evlog;
+ctx.quit = (src) => quit(src);
+ctx.rebuildTray = () => rebuildTrayMenu();
 
 let quitting = false;
 const islandAlive = () => !!island && !island.isDestroyed();
@@ -255,6 +257,7 @@ function rebuildTrayMenu() {
     { label: t('tray.capture'), click: () => bus.emit('capture:menu') },
     { label: t('tray.focus'), click: () => ctx.state('cmd', { cmd: 'focus', at: Date.now() }) },
     { label: t('tray.settings'), click: () => openSettings() },
+    ...(stateCache.update && stateCache.update.status === 'available' ? [{ label: `${t('update.available')} ? v${stateCache.update.version}`, click: () => handlers['update.install']() }] : []),
     { type: 'separator' },
     { label: t('tray.quit'), click: () => quit('tray') }
   ]));
@@ -852,8 +855,9 @@ async function qaUi() {
   const stale = await ex("document.getElementById('adzan').getAttribute('src') || ''");
   ok('stale adhan request is ignored', !/nonexistent-qa/.test(stale), stale);
   ctx.state('adzan', { play: true, src: 'file:///nonexistent-qa.ogg', volume: 0, key: 'qa', at: Date.now() });
+  const oldIsland = island;
   recreateIsland('qa-ui');
-  for (let i = 0; i < 40 && !(islandAlive() && !island.webContents.isLoading()); i++) await wait(250);
+  for (let i = 0; i < 60 && !(islandAlive() && island !== oldIsland && !island.webContents.isLoading()); i++) await wait(250);
   await wait(2500);
   const replay = await ex("document.getElementById('adzan').getAttribute('src') || ''");
   ok('recreated island does not replay adhan', !/nonexistent-qa/.test(replay), replay);
@@ -950,6 +954,7 @@ app.on('second-instance', (e, argv) => {
   if ((argv || []).includes('--qa-stress')) { qaStress().catch((err) => errlog('qa', err)); return; }
   if ((argv || []).includes('--qa-perf')) { qaPerf().catch((err) => errlog('qa-perf', err)); return; }
   if ((argv || []).includes('--qa-profile')) { qaProfile().catch((err) => errlog('qa-profile', err)); return; }
+  if ((argv || []).includes('--qa-update-install')) { if (ctx.updateInstall) ctx.updateInstall().then((r) => evlog('qa update install: ' + JSON.stringify(r))); return; }
   if ((argv || []).includes('--qa-ui')) { qaUi().catch((err) => { errlog('qa-ui', err); try { fs.writeFileSync(path.join(require('os').tmpdir(), 'ra_ui.json'), JSON.stringify({ error: String(err && err.stack || err) })); } catch {} }); return; }
   if ((argv || []).includes('--qa-focus')) {
     // Same path as clicking a text field in the island: focusable on, then off.

@@ -549,13 +549,28 @@
   function about() {
     const d = document.createElement('div'); d.className = 'about';
     d.innerHTML = `<img src="../../assets/icon.png"><div><h2 style="margin:0">RA Assistant</h2><div class="note">v${RA.esc(RA.ver)} · ${L('Island desktop untuk Windows 11 dengan maskot Rara.', 'A desktop island for Windows 11 with Rara the mascot.')}</div></div>`;
+    const u = RA.st.update || {};
+    const status = u.status === 'available' ? `<b>${RA.esc(RA.t('update.available'))}: v${RA.esc(u.version)}</b>${u.notes ? '<br>' + RA.esc(u.notes) : ''}`
+      : u.status === 'checking' ? L('Memeriksa?', 'Checking?')
+      : u.status === 'downloading' ? L('Mengunduh? ', 'Downloading? ') + Math.round((u.progress || 0) * 100) + '%'
+      : u.status === 'installing' ? L('Memasang, RA akan terbuka lagi?', 'Installing, RA will reopen?')
+      : u.status === 'latest' ? L('Sudah versi terbaru.', 'You are up to date.')
+      : u.status === 'error' ? L('Gagal: ', 'Failed: ') + RA.esc(u.error || '') : '';
+    const acts = document.createElement('div'); acts.className = 'row'; acts.style.gap = '6px';
+    if (u.status === 'available') {
+      acts.append(button(RA.t('update.now'), () => RA.invoke('update.install'), true), button(RA.t('update.skip'), () => RA.invoke('update.skip')));
+    } else acts.append(button(L('Periksa sekarang', 'Check now'), () => RA.invoke('update.check')));
     return [
       group('', item('', '', d, { col: true })),
+      group(L('Pembaruan', 'Updates'),
+        item(L('Versi terpasang', 'Installed version'), 'v' + RA.esc(RA.ver) + (status ? ' ? ' + status : ''), acts),
+        item(L('Periksa pembaruan otomatis', 'Check for updates automatically'), L('Saat RA dibuka dan tiap 6 jam (satu permintaan kecil ke GitHub Releases).', 'When RA starts and every 6 h (one small request to GitHub Releases).'), toggle('update.auto'))
+      ),
       group(L('Kredit & data', 'Credits & data'),
         item(L('Lirik', 'Lyrics'), 'LRCLIB (lrclib.net)', null),
         item(L('Cuaca & geocoding', 'Weather & geocoding'), 'Open-Meteo (open-meteo.com), CC BY 4.0', null),
         item(L('Suara adzan bawaan', 'Default adhan sound'), RA.esc(S._adzanCredit || L('Lihat app/assets/adzan/CREDITS.txt', 'See app/assets/adzan/CREDITS.txt')), null),
-        item(L('Privasi', 'Privacy'), L('Tanpa akun. Semua data lokal. Koneksi keluar hanya ke LRCLIB, Open-Meteo, dan URL iCal Anda.', 'No account. All data is local. Outbound connections only to LRCLIB, Open-Meteo and your iCal URL.'), null)
+        item(L('Privasi', 'Privacy'), L('Tanpa akun. Semua data lokal. Koneksi keluar hanya ke LRCLIB, Open-Meteo, URL iCal Anda, dan GitHub Releases (cek pembaruan).', 'No account. All data is local. Outbound connections only to LRCLIB, Open-Meteo, your iCal URL and GitHub Releases (update check).'), null)
       )
     ];
   }
@@ -621,10 +636,12 @@
 
   window.ra.on('ra:settings', (ns, changed) => { S = ns; RA.S = ns; if (changed === 'lang') renderAll(); });
   window.ra.on('ra:section', (id) => go(id));
+  RA.st = RA.st || {};
+  window.ra.on('ra:state', (k, v) => { if (k !== 'update') return; RA.st.update = v; if (current === 'about' && !$('#q').value) renderAll(); });
 
   (async () => {
     const init = await RA.invoke('init');
-    S = init.settings; RA.S = S; RA.ver = init.version;
+    S = init.settings; RA.S = S; RA.ver = init.version; RA.st = Object.assign(RA.st || {}, init.state || {});
     document.documentElement.style.setProperty('--accent', S.appearance.accent);
     RA.applyInk && RA.applyInk();
     const q = new URLSearchParams(location.search).get('section');
