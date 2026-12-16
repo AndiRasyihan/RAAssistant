@@ -36,3 +36,19 @@ test('Copilot session: malformed lines are ignored', () => {
   assert.doesNotThrow(() => l.feed('{not json}\n\n' + ev('user.message', { content: 'ok' })));
   assert.strictEqual(l.summary(Date.now()).prompt, 'ok');
 });
+
+test('Copilot session: structured ask_user (message + requestedSchema) shows the question and its choices', () => {
+  const l = new CopilotLog();
+  l.feed(ev('user.message', { content: 'tes' }));
+  l.feed(ev('tool.execution_start', { toolCallId: 'q', toolName: 'ask_user', arguments: { message: 'Tidurkan laptop lalu klik Sudah.', requestedSchema: { properties: { done: { title: 'Status', type: 'string', enum: ['Sudah', 'Lewati'], default: 'Sudah' } } } } }));
+  let s = l.summary(Date.now());
+  assert.strictEqual(s.status, 'waiting');
+  assert.strictEqual(s.question, 'Tidurkan laptop lalu klik Sudah. — Status');
+  assert.deepStrictEqual(s.choices, ['Sudah', 'Lewati']);
+  assert.notStrictEqual(s.step, 'ask_user');
+  // several fields: all titles are listed, no single choice list
+  l.feed(ev('tool.execution_start', { toolCallId: 'r', toolName: 'ask_user', arguments: { message: 'Pilih', requestedSchema: { properties: { db: { title: 'Database', oneOf: [{ const: 'pg', title: 'PostgreSQL' }] }, n: { title: 'Port', type: 'integer' } } } } }));
+  s = l.summary(Date.now());
+  assert.strictEqual(s.question, 'Pilih • Database • Port');
+  assert.strictEqual(s.choices, null);
+});

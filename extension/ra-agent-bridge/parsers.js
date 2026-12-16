@@ -106,6 +106,28 @@ function summarizeVSCode(root, mtimeMs) {
 
 // ---------------------------------------------------------------- Copilot CLI / Copilot app
 // ~/.copilot/session-state/<id>/events.jsonl, one event per line.
+// ask_user comes in two shapes: legacy { question, choices } and structured { message, requestedSchema }.
+// For the structured form the choices of a single choice-field are offered; field titles are appended
+// to the question when there are several fields so nothing the agent asks is lost.
+function askUserQuestion(a) {
+  if (!a) return { question: '', choices: null };
+  if (a.question || Array.isArray(a.choices)) {
+    return { question: String(a.question || ''), choices: Array.isArray(a.choices) ? a.choices.map(String).slice(0, 6) : null };
+  }
+  const props = (a.requestedSchema && a.requestedSchema.properties) || {};
+  const fields = Object.entries(props).map(([id, p]) => {
+    const opts = Array.isArray(p.enum) ? p.enum : Array.isArray(p.oneOf) ? p.oneOf.map((o) => o.title || o.const)
+      : p.type === 'boolean' ? ['Ya', 'Tidak']
+      : p.items && Array.isArray(p.items.enum) ? p.items.enum : p.items && Array.isArray(p.items.anyOf) ? p.items.anyOf.map((o) => o.title || o.const) : null;
+    return { id, title: p.title || id, opts: opts ? opts.map(String) : null };
+  });
+  let question = String(a.message || '');
+  if (fields.length > 1) question += (question ? '\n' : '') + fields.map((f) => '• ' + f.title).join('\n');
+  else if (fields.length === 1 && fields[0].title && !question.includes(fields[0].title)) question += (question ? ' — ' : '') + fields[0].title;
+  const single = fields.length === 1 ? fields[0] : null;
+  return { question, choices: single && single.opts ? single.opts.slice(0, 6) : null };
+}
+
 class CopilotLog {
   constructor() {
     this.offset = 0; this.rest = '';
@@ -144,7 +166,7 @@ class CopilotLog {
         const a = d.arguments || {};
         let label = a.description || a.intent || '';
         if (!label) {
-          if (d.toolName === 'ask_user') label = a.question || 'ask_user';
+          if (d.toolName === 'ask_user') label = a.question || a.message || 'ask_user';
           else if (a.path) label = d.toolName + ' ' + String(a.path).split(/[\\/]/).pop();
           else if (a.pattern) label = d.toolName + ' ' + a.pattern;
           else label = d.toolName;
@@ -152,8 +174,9 @@ class CopilotLog {
         s.tools[d.toolCallId] = label;
         s.step = clip(label, 120);
         if (d.toolName === 'ask_user') {
-          s.status = 'waiting'; s.question = clip(a.question, 160);
-          s.choices = Array.isArray(a.choices) ? a.choices.map((c) => String(c)).slice(0, 6) : null;
+          const q = askUserQuestion(a);
+          s.status = 'waiting'; s.question = clip(q.question, 300);
+          s.choices = q.choices;
           s.askId = d.toolCallId;
         }
         break;
@@ -267,4 +290,4 @@ function summarizeAntigravity(DatabaseSync, dbPath, mtimeMs) {
   }
 }
 
-module.exports = { VSCodeChatLog, summarizeVSCode, CopilotLog, summarizeAntigravity, cleanMarkdown, clip };
+module.exports = { VSCodeChatLog, summarizeVSCode, CopilotLog, summarizeAntigravity, cleanMarkdown, clip, askUserQuestion };
