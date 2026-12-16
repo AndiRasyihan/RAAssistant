@@ -11,6 +11,7 @@
     body.classList.add('theme-' + S.appearance.theme);
     document.documentElement.style.setProperty('--accent', S.appearance.accent);
     if (!/^cover/.test(S.appearance.theme)) document.documentElement.style.setProperty('--cover', S.appearance.accent);
+    RA.applyInk && RA.applyInk();
   }
 
   function setMode(mode) {
@@ -31,7 +32,7 @@
     applyLook();
     RA.buildTabs();
     setMode((RA.st.layout && RA.st.layout.mode) || 'normal');
-    for (const k of Object.keys(RA.st)) if (k !== 'toast') RA.emit(k, RA.st[k]);
+    for (const k of Object.keys(RA.st)) if (k !== 'toast' && k !== 'adzan') RA.emit(k, RA.st[k]); // one-shot events are not replayed
     RA.refresh();
     setInterval(tick, 1000);
     battery();

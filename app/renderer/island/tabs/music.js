@@ -39,6 +39,7 @@
       }
       const col = best && bestScore > 0.35 ? best : [r / n, g / n, b / n];
       document.documentElement.style.setProperty('--cover', `rgb(${col.map(Math.round).join(',')})`);
+      RA.applyInk && RA.applyInk();
     };
     img.src = src;
   }

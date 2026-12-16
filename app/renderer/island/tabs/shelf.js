@@ -20,7 +20,7 @@
   function phoneHtml() {
     return `<div class="row" style="align-items:flex-start;gap:14px">
       <div>${qr && qr.qr ? `<img class="qr" src="${qr.qr}">` : `<button class="btn pri" data-qr>${RA.t('shelf.showQr')}</button>`}</div>
-      <div class="grow small">${qr && qr.error ? `<div style="color:#fbbf24">⚠️ ${RA.esc(qr.error)}</div>` : qr && qr.url ? `<div class="muted">${RA.L('Pindai sekali dengan kamera ponsel. Wi‑Fi yang sama, jaringan Pribadi.', 'Scan once with your phone camera. Same Wi‑Fi, Private network.')}</div><div style="margin:4px 0;word-break:break-all">${RA.esc(qr.url)}</div>` : `<div class="muted">${RA.L('Kirim file & teks laptop⇄ponsel lewat Wi‑Fi lokal.', 'Send files & text laptop⇄phone over local Wi‑Fi.')}</div>`}
+      <div class="grow small">${qr && qr.error ? `<div style="color:var(--warn-ink, #fbbf24)">⚠️ ${RA.esc(qr.error)}</div>` : qr && qr.url ? `<div class="muted">${RA.L('Pindai sekali dengan kamera ponsel. Wi‑Fi yang sama, jaringan Pribadi.', 'Scan once with your phone camera. Same Wi‑Fi, Private network.')}</div><div style="margin:4px 0;word-break:break-all">${RA.esc(qr.url)}</div>` : `<div class="muted">${RA.L('Kirim file & teks laptop⇄ponsel lewat Wi‑Fi lokal.', 'Send files & text laptop⇄phone over local Wi‑Fi.')}</div>`}
         <div class="row" style="margin-top:8px"><input data-ptext class="grow" placeholder="${RA.t('shelf.sendText')}…"><button class="btn sm pri" data-psend>↗</button></div></div></div>`;
   }
 

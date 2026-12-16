@@ -187,7 +187,7 @@
       group(L('Warna', 'Colour'),
         item(L('Tema', 'Theme'), L('“Warna Sampul” mewarnai island dari sampul album; “Pendar Sampul” memberi tepi bercahaya dari warna sampul.', '“Cover Tint” tints the island from the album art; “Cover Glow” adds a glowing edge in the cover colour.'), null),
         item('', '', themes, { col: true }),
-        item(L('Warna aksen', 'Accent colour'), L('Dipakai untuk tab aktif, progres, dan penanda.', 'Used for the active tab, progress and markers.'), swatches('appearance.accent', ACCENTS, (c) => document.documentElement.style.setProperty('--accent', c)))
+        item(L('Warna aksen', 'Accent colour'), L('Dipakai untuk tab aktif, progres, dan penanda.', 'Used for the active tab, progress and markers.'), swatches('appearance.accent', ACCENTS, (c) => { document.documentElement.style.setProperty('--accent', c); RA.applyInk && RA.applyInk(); }))
       )
     ];
   }
@@ -626,6 +626,7 @@
     const init = await RA.invoke('init');
     S = init.settings; RA.S = S; RA.ver = init.version;
     document.documentElement.style.setProperty('--accent', S.appearance.accent);
+    RA.applyInk && RA.applyInk();
     const q = new URLSearchParams(location.search).get('section');
     if (q && sections.some((s) => s.id === q)) current = q;
     renderAll();

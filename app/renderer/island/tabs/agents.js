@@ -34,7 +34,7 @@
         ${s.lastMessage ? `<div class="msg">${RA.esc(s.lastMessage)}</div>` : ''}
         ${actions}${reply}
         <div class="meta">${RA.esc(s.sourceLabel || s.source)}${s.workspace ? ' · ' + RA.esc(s.workspace) : ''}${elapsed ? ' · ' + elapsed : ''}
-          · <a href="#" data-act="open" style="color:var(--accent)">${RA.L('Buka', 'Open')}</a>${s.actionNote ? ' · <span style="color:#fbbf24">' + RA.esc(s.actionNote) + '</span>' : ''}</div>
+          · <a href="#" data-act="open" style="color:var(--accent-ink, var(--accent))">${RA.L('Buka', 'Open')}</a>${s.actionNote ? ' · <span style="color:var(--warn-ink, #fbbf24)">' + RA.esc(s.actionNote) + '</span>' : ''}</div>
       </div></div>`;
   }
 
@@ -114,7 +114,7 @@
     const html = `<div class="qhead"><div class="src ${q.source}">${short[q.source] || '?'}</div>
         <div class="grow" style="min-width:0"><div class="ttitle ell">${RA.esc(q.sourceLabel)} · ${RA.esc(RA.t('agents.waitNotif'))}</div><div class="small muted ell">${RA.esc(q.title || '')}${q.workspace ? ' · ' + RA.esc(q.workspace) : ''}</div></div>
         <button class="btn sm" data-i="${openIdx}">${RA.L('Buka', 'Open')}</button><button class="icon-btn" data-close style="width:24px;height:24px">${RA.icons.x}</button></div>
-      <div class="qtext">${RA.esc(q.question || '')}</div>${q.error ? `<div class="small" style="color:#ff8a80;margin-top:4px">${RA.esc(RA.L('Gagal: ', 'Failed: ') + q.error)}</div>` : ''}${body}${reply}`;
+      <div class="qtext">${RA.esc(q.question || '')}</div>${q.error ? `<div class="small" style="color:var(--danger-ink, #fb7185);margin-top:4px">${RA.esc(RA.L('Gagal: ', 'Failed: ') + q.error)}</div>` : ''}${body}${reply}`;
     const n = choices ? choices.length : 0;
     const qlines = Math.min(6, Math.ceil((q.question || '').length / 60));
     const h = 62 + qlines * 18 + (q.error ? 34 : 0) + (choices ? n * 34 + 6 : canApprove ? 42 : 0) + 40;

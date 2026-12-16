@@ -26,7 +26,7 @@
         <button class="btn sm" data-l="copy">📋 ${RA.L('Salin', 'Copy')}</button>
         <button class="btn sm" data-l="clear">${RA.L('Hapus', 'Clear')}</button>
       </div>
-      ${st.on && (RA.S.listen.source || 'mic') === 'mic' && RA.st.mics && RA.st.mics.muted ? `<div class="row small" style="gap:8px;margin:-2px 0 8px;color:#fbbf24">⚠️ ${RA.L('Mikrofon sedang dibisukan di Windows, jadi tidak ada suara masuk.', 'The microphone is muted in Windows, so no sound comes in.')}<button class="btn sm" data-l="unmute">${RA.L('Aktifkan mik', 'Unmute')}</button></div>` : ''}
+      ${st.on && (RA.S.listen.source || 'mic') === 'mic' && RA.st.mics && RA.st.mics.muted ? `<div class="row small" style="gap:8px;margin:-2px 0 8px;color:var(--warn-ink, #fbbf24)">⚠️ ${RA.L('Mikrofon sedang dibisukan di Windows, jadi tidak ada suara masuk.', 'The microphone is muted in Windows, so no sound comes in.')}<button class="btn sm" data-l="unmute">${RA.L('Aktifkan mik', 'Unmute')}</button></div>` : ''}
       <div class="ltext" style="height:190px;overflow-y:auto;background:var(--card);border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.5;user-select:text;white-space:pre-wrap">${RA.esc(st.text)}${st.partial ? ` <span class="muted">${RA.esc(st.partial)}</span>` : ''}${!st.text && !st.partial ? `<span class="muted">${RA.L('Teks akan muncul di sini…', 'Text will appear here…')}</span>` : ''}</div>`;
     const t = pane.querySelector('.ltext'); t.scrollTop = t.scrollHeight;
   }

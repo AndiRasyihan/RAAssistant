@@ -11,7 +11,8 @@
     "test": "node --test \"test/*.test.js\"",
     "qa:lifecycle": "node scripts/qa-lifecycle.js",
     "dist": "electron-builder --win nsis --x64",
-    "qa:perf": "node scripts/qa-perf.js"
+    "qa:perf": "node scripts/qa-perf.js",
+    "qa:ui": "node scripts/qa-ui.js"
   },
   "license": "UNLICENSED",
   "type": "commonjs",

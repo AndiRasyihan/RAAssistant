@@ -165,6 +165,61 @@
     sizeIsland();
   }
 
+  // ------------------------------------------------------------- contrast-safe ink
+  // Themes, accents and album covers are user-chosen, so the colours drawn on top of them are derived:
+  // --on-accent (text on an accent fill), --accent-ink (accent used as a text/icon colour) and --muted are
+  // nudged towards --fg until they reach WCAG contrast against the island background. Runs on look changes only.
+  const C = RA.color = {
+    parse(c) {
+      c = String(c || '').trim();
+      let m = c.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+      if (m) { const h = m[1].length === 3 ? m[1].replace(/./g, '  // ------------------------------------------------------------- sizing  // ------------------------------------------------------------- sizing') : m[1]; return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: 1 }; }
+      m = c.match(/^rgba?\(([^)]+)\)$/);
+      if (m) { const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+      m = c.match(/^color\(srgb ([^)]+)\)$/);
+      if (m) { const p = m[1].split(/[ /]+/).filter(Boolean).map(Number); return { r: p[0] * 255, g: p[1] * 255, b: p[2] * 255, a: p.length > 3 ? p[3] : 1 }; }
+      return null;
+    },
+    over: (f, b) => ({ r: f.r * f.a + b.r * (1 - f.a), g: f.g * f.a + b.g * (1 - f.a), b: f.b * f.a + b.b * (1 - f.a), a: 1 }),
+    lum(c) { const ch = [c.r, c.g, c.b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]; },
+    ratio(a, b) { const x = C.lum(a), y = C.lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); },
+    mix: (a, b, t) => ({ r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t, a: 1 }),
+    css: (c) => `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})`,
+    // Move colour c towards `to` until it reaches `need` against every background in bgs.
+    ink(c, bgs, need, to) { for (let t = 0; t <= 1.0001; t += 0.05) { const x = C.mix(c, to, t); if (bgs.every((b) => C.ratio(x, b) >= need)) return x; } return to; }
+  };
+  RA.islandBgs = () => {
+    // The island, or (Settings window) the page surface behind the content.
+    const host = RA.$('#island') || document.getElementById('main') || document.body;
+    let cs = getComputedStyle(host);
+    if (host !== RA.$('#island') && !/(rgb|color)\(/.test(cs.backgroundImage) && (C.parse(cs.backgroundColor) || { a: 0 }).a === 0) cs = getComputedStyle(document.body);
+    const stops = (cs.backgroundImage.match(/(rgba?\([^)]+\)|color\(srgb [^)]+\))/g) || []).map(C.parse).filter(Boolean);
+    const base = stops.length ? stops : [C.parse(cs.backgroundColor) || { r: 11, g: 11, b: 14, a: 1 }];
+    return [{ r: 255, g: 255, b: 255, a: 1 }, { r: 20, g: 20, b: 24, a: 1 }].flatMap((d) => base.map((s) => C.over(s, d)));
+  };
+  RA.inkFor = (color, need = 3) => {
+    const c = C.parse(color); if (!c) return color;
+    const fg = C.parse(getComputedStyle(document.body).getPropertyValue('--fg')) || { r: 243, g: 243, b: 246, a: 1 };
+    return C.css(C.ink(c, RA.islandBgs(), need, fg));
+  };
+  RA.applyInk = () => {
+    const b = document.body, root = document.documentElement;
+    for (const p of ['--muted', '--accent-ink', '--on-accent', '--danger-ink', '--warn-ink', '--info-ink']) b.style.removeProperty(p);
+    const bs = getComputedStyle(b);
+    // Text sits on the island itself and on cards/buttons (--card overlay): both must pass.
+    const card = C.parse(bs.getPropertyValue('--card'));
+    const base = RA.islandBgs();
+    const bgs = card ? base.concat(base.map((x) => C.over(card, x))) : base;
+    const fg = C.parse(bs.getPropertyValue('--fg')) || { r: 243, g: 243, b: 246, a: 1 };
+    const acc = C.parse(getComputedStyle(root).getPropertyValue('--accent')) || { r: 139, g: 124, b: 255, a: 1 };
+    const dark = { r: 11, g: 11, b: 14, a: 1 }, white = { r: 255, g: 255, b: 255, a: 1 };
+    b.style.setProperty('--on-accent', C.ratio(dark, acc) > C.ratio(white, acc) ? '#0b0b0e' : '#ffffff');
+    b.style.setProperty('--accent-ink', C.css(C.ink(acc, bgs, 4.5, fg)));
+    for (const [p, c] of [['--danger-ink', '#fb7185'], ['--warn-ink', '#fbbf24'], ['--info-ink', '#38bdf8']]) b.style.setProperty(p, C.css(C.ink(C.parse(c), bgs, 4.5, fg)));
+    const mu = C.parse(bs.getPropertyValue('--muted'));
+    if (mu && !bgs.every((x) => C.ratio(mu, x) >= 4.5)) b.style.setProperty('--muted', C.css(C.ink(mu, bgs, 4.5, fg)));
+  };
+
   // ------------------------------------------------------------- sizing
   RA.paneHeight = 330;
   let osdTimer = null, toastShowing = null, lastSize = '';
@@ -223,7 +278,7 @@
     clearTimeout(hoverT); clearTimeout(leaveT);
     if (inside) {
       if (RA.mode === 'shrink' || RA.mode === 'peek' || RA.mode === 'browser') return; // main switches mode first
-      if (toastShowing && toastShowing.interactive) return; // let the user click the answer in place
+      if (toastShowing) return; // let the user click the toast (answer, "+1 glass", …) in place
       hoverT = setTimeout(() => RA.expand(true), 160);
     } else {
       leaveT = setTimeout(() => { if (!RA.keepOpen() && !RA.pointerInside) RA.expand(false); }, 450);
@@ -242,6 +297,8 @@
     if (tab) RA.showTab(tab);
     if (on === RA.expanded) return;
     RA.expanded = on;
+    // The user is interacting: never keep a calm/asleep freeze on what they are about to see.
+    if (on) { if (RA._calmed) RA.perfUncalm(); document.body.classList.remove('asleep'); }
     document.body.classList.toggle('expanded', on);
     if (!on) window.ra.focus(false);
     const cur = RA.tabs.find((t) => t.id === RA.tab);
@@ -265,12 +322,12 @@
       if (!t.pane) { t.pane = RA.el(`<div class="pane" data-tab="${t.id}"></div>`); panes.appendChild(t.pane); t.render(t.pane); }
     }
     for (const t of vis) {
-      const b = RA.el(`<button data-tab="${t.id}" title="${RA.esc(RA.t('tab.' + t.id))}">${icons[t.id] || ''}<span>${RA.esc(RA.t('tab.' + t.id))}</span></button>`);
+      const b = RA.el(`<button data-tab="${t.id}" data-tip="${RA.esc(RA.t('tab.' + t.id))}" aria-label="${RA.esc(RA.t('tab.' + t.id))}">${icons[t.id] || ''}<span>${RA.esc(RA.t('tab.' + t.id))}</span></button>`);
       b.onclick = () => RA.showTab(t.id);
       bar.appendChild(b);
     }
     bar.appendChild(RA.el('<div class="spacer"></div>'));
-    const g = RA.el(`<button title="${RA.esc(RA.t('tray.settings'))}">${icons.gear}</button>`);
+    const g = RA.el(`<button data-tip="${RA.esc(RA.t('tray.settings'))}" aria-label="${RA.esc(RA.t('tray.settings'))}">${icons.gear}</button>`);
     g.onclick = () => { RA.invoke('openSettings'); RA.expand(false); };
     bar.appendChild(g);
     if (!vis.find((t) => t.id === RA.tab) && vis[0]) RA.tab = vis[0].id;
@@ -342,7 +399,7 @@
     while (item && item.expires && Date.now() > item.expires) item = queue.shift();
     toastShowing = item || null;
     const box = RA.$('#toast');
-    if (!item) { document.body.classList.remove('toasting'); sizeIsland(); return; }
+    if (!item) { document.body.classList.remove('toasting'); sizeIsland(); if (RA.pointerInside) RA.setPointer(true); return; }
     box.classList.toggle('q', !!item.html && !item.cls);
     box.classList.toggle('dvbox', item.cls === 'dvbox');
     if (item.html) {
@@ -351,7 +408,7 @@
       const icon = item.image ? `<div class="ticon" style="background-image:url('${item.image}')"></div>` : `<div class="ticon">${item.emoji || icons[item.icon] || icons.reminders}</div>`;
       const acts = (item.actions || []).map((a, i) => `<button class="btn ${a.pri ? 'pri' : ''} sm" data-i="${i}">${RA.esc(a.label)}</button>`).join('');
       box.innerHTML = `${icon}<div class="tbody"><div class="ttitle">${RA.esc(item.title || '')}</div><div class="ttext">${RA.esc(item.body || '')}</div></div><div class="tact">${acts}</div>`;
-      box.querySelector('.ticon svg') && (box.querySelector('.ticon svg').style.cssText = 'width:20px;height:20px;fill:var(--accent)');
+      box.querySelector('.ticon svg') && (box.querySelector('.ticon svg').style.cssText = 'width:20px;height:20px;fill:var(--accent-ink, var(--accent))');
     }
     box.onclick = (e) => {
       const b = e.target.closest('[data-i]');
@@ -378,10 +435,13 @@
     return { expanded: RA.expanded, tab: RA.tab, mode: RA.mode, toast: !!toastShowing, hidden: document.hidden, anims: run.length, names, w: document.documentElement.clientWidth, h: document.documentElement.clientHeight };
   };
   RA.perfCalm = () => {
-    document.body.classList.add('calm');
+    // Only endless ambient loops are paused; one-shot entry animations must finish or content stays hidden.
+    RA._calmed = document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations === Infinity && a.playState === 'running');
+    for (const a of RA._calmed) a.pause();
     clearTimeout(RA._calmT);
-    RA._calmT = setTimeout(() => document.body.classList.remove('calm'), 120000);
+    RA._calmT = setTimeout(RA.perfUncalm, 120000);
   };
+  RA.perfUncalm = () => { clearTimeout(RA._calmT); for (const a of RA._calmed || []) try { a.play(); } catch {} RA._calmed = null; };
   RA.releaseHeld = (summaryTitle) => {
     const n = RA.held.length;
     if (!n) return;

@@ -666,6 +666,22 @@ async function qaPerf() {
   }
   const busyAgent = (step) => ctx.state('agents', { list: [{ key: 'qa:perf', source: 'copilot', sourceLabel: 'Copilot app', title: 'QA perf ' + 'panjang '.repeat(12), status: 'busy', step, lastMessage: 'x '.repeat(80), startedAt: Date.now() - 60000 }] });
   await measure('compact', () => ex('RA.pins = 0; RA.expand(false); 1'));
+  // Music playing in the compact pill (equalizer + dancing mascot): the most common long-running state.
+  const fakeMusic = (status) => bus.emit('media', { t: 'media', app: 'Spotify.exe', title: 'QA Perf Song', artist: 'RA', album: '', status, pos: 30, dur: 240, newTrack: true });
+  await measure('compact+music', () => { ctx.state('layout', { mode: 'normal', notch: false }); fakeMusic(4); }, 15000);
+  if (process.env.RA_QA_SHRINK) {
+    const b = island.getBounds();
+    await measure('compact+music small window', () => { ctx.state('layout', { mode: 'normal', notch: false }); island.setBounds({ ...b, height: 80 }); }, 15000);
+    island.setBounds(b);
+  }
+  if (process.env.RA_QA_ANIM) {
+    const pauseOnly = (names) => ex(`for (const a of document.getAnimations()) { if (${JSON.stringify(names)}.includes(a.animationName)) a.pause(); else a.play(); } 1`);
+    for (const set of [[], ['glow'], ['blink'], ['spin'], ['bob', 'note'], ['glow', 'blink', 'spin', 'bob', 'note']]) {
+      await measure('anim paused:' + (set.join('+') || 'none'), async () => { ctx.state('layout', { mode: 'normal', notch: false }); await pauseOnly(set); }, 12000);
+    }
+    await ex('for (const a of document.getAnimations()) a.play(); 1');
+  }
+  fakeMusic(2); applyVisibility(true);
   const tabs = (await ex('RA.visibleTabs().map((t) => t.id)')) || [];
   for (const id of tabs) await measure('tab:' + id, () => ex(`RA.pins = 1; RA.expand(true, ${JSON.stringify(id)}); 1`));
   await measure('compact+busy agent', async () => { await ex('RA.pins = 0; RA.expand(false); 1'); busyAgent('Running a very long tool step description that does not fit in the island pill at all ' + Date.now()); });
@@ -732,6 +748,137 @@ async function qaProfile() {
   evlog('qa profile done');
 }
 
+// QA: `--qa-ui` (second launch) runs the island UI regression checks (empty panels, tooltips, agent question,
+// clickable toast actions, agenda on another date, adhan replay, contrast) and writes %TEMP%\ra_ui.json.
+async function qaUi() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ex = (js) => island.webContents.executeJavaScript(js, true);
+  const res = [];
+  const ok = (name, pass, info) => { res.push({ name, pass: !!pass, info: info == null ? '' : info }); };
+  const layout0 = { mode: view.mode, notch: view.notch };
+  ctx.state('layout', { mode: 'normal', notch: false });
+  await wait(300);
+
+  // 1. Every tab shows its content, also while a perf "calm" or asleep freeze is active.
+  const panelCheck = `(async () => {
+    const out = [];
+    for (const t of RA.visibleTabs()) {
+      RA.pins = 1; RA.expand(true, t.id);
+      await new Promise((r) => setTimeout(r, 450));
+      const p = document.querySelector('.pane.on');
+      const r = p ? p.getBoundingClientRect() : null;
+      const hit = r ? document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(40, r.height / 2)) : null;
+      let o = 1; for (let e = p; e; e = e.parentElement) o *= +getComputedStyle(e).opacity;
+      out.push({ id: t.id, ok: !!(p && p.dataset.tab === t.id && p.innerText.trim().length > 0 && o > 0.9 && hit && p.contains(hit)), o: Math.round(o * 100) / 100, len: p ? p.innerText.trim().length : 0 });
+      RA.expand(false);
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    RA.pins = 0; return out;
+  })()`;
+  for (const [label, pre] of [['normal', ''], ['during perf calm', 'RA.perfCalm();'], ['while asleep class', "document.body.classList.add('asleep');"]]) {
+    const r = await ex(`${pre} ${panelCheck}`);
+    const bad = r.filter((x) => !x.ok);
+    ok('panels not empty (' + label + ')', !bad.length, bad.length ? JSON.stringify(bad) : r.length + ' tabs');
+    await ex("RA.perfUncalm && RA.perfUncalm(); document.body.classList.remove('asleep'); 1");
+  }
+
+  // 2. Tab tooltips name the icon they sit on (own tooltip, no native title).
+  const tips = await ex(`[...document.querySelectorAll('#tabbar button[data-tab]')].map((b) => ({ id: b.dataset.tab, tip: b.dataset.tip, want: RA.t('tab.' + b.dataset.tab), title: b.getAttribute('title') }))`);
+  const badTips = tips.filter((x) => x.tip !== x.want || x.title);
+  ok('tab tooltips match their icons', tips.length && !badTips.length, badTips.length ? JSON.stringify(badTips) : tips.length + ' tabs');
+
+  // 3. Agent question (structured ask_user) appears in the notch with its text and choices.
+  ctx.state('agents', { list: [{ key: 'qa:ask', source: 'copilot', sourceLabel: 'Copilot app', title: 'QA', status: 'waiting', step: 'ask_user', question: 'Tidurkan laptop lalu klik Sudah. — Status', choices: ['Sudah', 'Lewati'], permission: false, startedAt: Date.now(), actions: { approve: false, reply: true } }] });
+  bus.emit('agent:waiting', { key: 'qa:ask', sourceLabel: 'Copilot app', title: 'QA', status: 'waiting', question: 'Tidurkan laptop lalu klik Sudah. — Status', choices: ['Sudah', 'Lewati'], actions: { reply: true } });
+  await wait(900);
+  const q = await ex(`(() => { const b = document.getElementById('toast'); return { on: document.body.classList.contains('toasting'), text: b.innerText }; })()`);
+  ok('agent question shows question + choices', q.on && /Tidurkan laptop/.test(q.text) && /Sudah/.test(q.text) && /Lewati/.test(q.text) && !/^\s*ask_user\s*$/m.test(q.text), q.text.replace(/\s+/g, ' ').slice(0, 120));
+  ctx.state('agents', { list: [] });
+  await ex("RA.dropToast && RA.dropToast('qa:ask'); RA.dismissToast && RA.dismissToast(); 1");
+  await wait(400);
+
+  // 4. Drink reminder: hovering keeps the toast (no expand) and "+1" is clickable.
+  const drink = await ex(`(async () => {
+    const calls = []; const inv = RA.invoke; RA.invoke = (c, ...a) => { calls.push(c); return c === 'drink.add' ? Promise.resolve(true) : inv(c, ...a); };
+    RA.emit('toast', { kind: 'drink', title: 'Waktunya minum', body: '3/8', emoji: '💧', ms: 20000 });
+    await new Promise((r) => setTimeout(r, 300));
+    RA.setPointer(true);
+    await new Promise((r) => setTimeout(r, 600));
+    const btn = document.querySelector('#toast [data-i="0"]');
+    const r = btn && btn.getBoundingClientRect();
+    const hit = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const expanded = RA.expanded;
+    if (btn && hit && btn.contains(hit)) hit.click();
+    await new Promise((r) => setTimeout(r, 100));
+    RA.invoke = inv; RA.setPointer(false);
+    return { btn: !!btn, hit: !!(btn && hit && btn.contains(hit)), expanded, added: calls.includes('drink.add') };
+  })()`);
+  ok('drink toast: hover does not expand, +1 clickable', drink.btn && drink.hit && !drink.expanded && drink.added, JSON.stringify(drink));
+  await wait(600);
+
+  // 5. Agenda on a non-today date (10 days ahead, and 50 days ahead beyond the old 35-day window).
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
+  const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const d10 = day(10), k10 = key(d10);
+  const cal = await ex(`(async () => {
+    RA.pins = 1; RA.expand(true, 'today'); await new Promise((r) => setTimeout(r, 300));
+    const p = document.querySelector('.pane[data-tab=today]');
+    const mon = new Date(${d10.getFullYear()}, ${d10.getMonth()}, 1), cur = new Date(); cur.setDate(1);
+    if (mon.getMonth() !== cur.getMonth()) { p.querySelector('[data-mon="1"]').click(); await new Promise((r) => setTimeout(r, 100)); }
+    const cell = p.querySelector('[data-day="${k10}"]'); if (!cell) return { err: 'day cell missing' };
+    cell.click(); await new Promise((r) => setTimeout(r, 100));
+    const dateVal = p.querySelector('[data-q=date]').value;
+    p.querySelector('[data-q=time]').value = '09:30'; p.querySelector('[data-q=title]').value = 'QA agenda 10d';
+    p.querySelector('[data-addev]').click();
+    await new Promise((r) => setTimeout(r, 700));
+    const shown = p.innerText.includes('QA agenda 10d');
+    RA.expand(false); RA.pins = 0;
+    return { dateVal, shown };
+  })()`);
+  const ag = stateCache.agenda || { events: [] };
+  const ev10 = ag.events.find((e) => e.title === 'QA agenda 10d');
+  const at10 = ev10 ? new Date(ev10.start) : null;
+  ok('agenda on another date: form uses the selected date', cal.dateVal === k10, JSON.stringify(cal));
+  ok('agenda on another date: saved at that date 09:30 and listed', !!(ev10 && key(at10) === k10 && at10.getHours() === 9 && at10.getMinutes() === 30 && cal.shown), ev10 ? at10.toString() : 'not saved');
+  const d50 = day(50); d50.setHours(8, 0, 0, 0);
+  const id50 = handlers['events.add']('QA agenda 50d', d50.getTime(), 3600000);
+  await wait(200);
+  ok('agenda 50 days ahead is published', (stateCache.agenda.events || []).some((e) => e.id === id50));
+  for (const e of (stateCache.agenda.events || []).filter((x) => /^QA agenda/.test(x.title) && x.source === 'local')) handlers['events.remove'](e.id);
+
+  // 6. A recreated island must not replay an adhan.
+  ctx.state('adzan', { play: true, src: 'file:///nonexistent-qa.ogg', volume: 0, key: 'qa', at: Date.now() - 120000 });
+  await wait(300);
+  const stale = await ex("document.getElementById('adzan').getAttribute('src') || ''");
+  ok('stale adhan request is ignored', !/nonexistent-qa/.test(stale), stale);
+  ctx.state('adzan', { play: true, src: 'file:///nonexistent-qa.ogg', volume: 0, key: 'qa', at: Date.now() });
+  recreateIsland('qa-ui');
+  for (let i = 0; i < 40 && !(islandAlive() && !island.webContents.isLoading()); i++) await wait(250);
+  await wait(2500);
+  const replay = await ex("document.getElementById('adzan').getAttribute('src') || ''");
+  ok('recreated island does not replay adhan', !/nonexistent-qa/.test(replay), replay);
+  ctx.state('adzan', { play: false, at: Date.now() });
+
+  // 7. Contrast of every icon and text across themes / accents / covers / eye colours.
+  const audit = require('./qa/contrast.js').toString();
+  const c = await ex(`(${audit})(${JSON.stringify({ themes: ['graphite', 'frost', 'lagoon', 'covertint', 'coverglow'], accents: ['#8b7cff', '#38bdf8', '#2dd4bf', '#a3e635', '#fbbf24', '#fb7185', '#e5e7eb'], covers: ['#ffffff', '#f5d76e', '#e63946', '#1d3557', '#000000'], eyes: ['#5eead4', '#38bdf8', '#8b7cff', '#f472b6', '#fbbf24', '#2b2440', '#ffffff'] })})`);
+  ok('contrast (text >= 4.5:1, icons >= 3:1)', !c.failures.length, `${c.checked} checks, ${c.failures.length} failures`);
+  // Settings window, every section × accent.
+  const hadSettings = !!(settingsWin && !settingsWin.isDestroyed());
+  openSettings();
+  for (let i = 0; i < 40 && (!settingsWin || settingsWin.webContents.isLoading()); i++) await wait(250);
+  await wait(1200);
+  const cs = await settingsWin.webContents.executeJavaScript(`(${audit})(${JSON.stringify({ mode: 'settings', themes: [], accents: ['#8b7cff', '#38bdf8', '#2dd4bf', '#a3e635', '#fbbf24', '#fb7185', '#e5e7eb'], covers: [], eyes: [] })})`, true);
+  ok('settings contrast (text >= 4.5:1, icons >= 3:1)', !cs.failures.length, `${cs.checked} checks, ${cs.failures.length} failures`);
+  c.failures.push(...cs.failures);
+  if (!hadSettings && settingsWin && !settingsWin.isDestroyed()) settingsWin.close();
+  ctx.state('layout', layout0); applyVisibility(true);
+  settings.emitAll && settings.emitAll();
+  for (const w of [island]) if (w && !w.isDestroyed()) w.webContents.send('ra:settings', settings.data, 'qa');
+  fs.writeFileSync(path.join(require('os').tmpdir(), 'ra_ui.json'), JSON.stringify({ res, contrast: c.failures }, null, 1));
+  evlog('qa ui done');
+}
+
 let agents = null;
 // While locked / in standby nothing on screen needs animating; resume a moment after wake so the
 // wake-up burst (device re-scan, network reconnect) isn't stacked with animation work.
@@ -754,8 +901,10 @@ function startPerf() {
       const n = (hot.get(s.label) || 0) + 1; hot.set(s.label, n);
       if (s.label === 'helper:sys') { log('mitigate: restart helper'); ctx.sys.restart(); }
       else if (s.label === 'renderer:island') {
-        if (n === 1) { log('mitigate: pause island animations'); island.webContents.executeJavaScript('RA.perfCalm && RA.perfCalm()', true).catch(() => {}); }
-        else { log('mitigate: reload island'); hot.set(s.label, 0); recreateIsland('perf'); }
+        // Calm first; a reload (drops island state, flickers) at most once per 30 min.
+        const now = Date.now();
+        if (n === 1 || now - (hot.get('reloadAt') || 0) < 30 * 60000) { log('mitigate: pause island ambient loops'); island.webContents.executeJavaScript('RA.perfCalm && RA.perfCalm()', true).catch(() => {}); }
+        else { log('mitigate: reload island'); hot.set(s.label, 0); hot.set('reloadAt', now); recreateIsland('perf'); }
       } else if (s.label === 'gpu') { log('mitigate: recreate island (drops its compositor surfaces)'); recreateIsland('perf gpu'); }
       else if (/^renderer:(listen|capture)/.test(s.label)) { log('note: ' + s.label + ' is user-started work (transcription/recording)'); }
     }
@@ -801,6 +950,7 @@ app.on('second-instance', (e, argv) => {
   if ((argv || []).includes('--qa-stress')) { qaStress().catch((err) => errlog('qa', err)); return; }
   if ((argv || []).includes('--qa-perf')) { qaPerf().catch((err) => errlog('qa-perf', err)); return; }
   if ((argv || []).includes('--qa-profile')) { qaProfile().catch((err) => errlog('qa-profile', err)); return; }
+  if ((argv || []).includes('--qa-ui')) { qaUi().catch((err) => { errlog('qa-ui', err); try { fs.writeFileSync(path.join(require('os').tmpdir(), 'ra_ui.json'), JSON.stringify({ error: String(err && err.stack || err) })); } catch {} }); return; }
   if ((argv || []).includes('--qa-focus')) {
     // Same path as clicking a text field in the island: focusable on, then off.
     if (islandAlive()) { setIslandFocusable(true); applyIgnore(); setTimeout(() => { if (islandAlive()) { setIslandFocusable(false); applyIgnore(); } }, 2000); }

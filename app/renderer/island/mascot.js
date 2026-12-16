@@ -110,7 +110,7 @@
       const fe = s.dataset.fixed;
       const k = fe ? fe + '||' + acc : key;
       if (s.dataset.k !== k) { s.innerHTML = fe ? build(fe, null, acc) : build(e, badge, acc); s.dataset.k = k; }
-      s.style.setProperty('--ec', COLOR[fe || e] || (RA.S ? RA.S.mascot.eye : '#5eead4'));
+      s.style.setProperty('--ec', eyeInk(COLOR[fe || e] || (RA.S ? RA.S.mascot.eye : '#5eead4')));
       if (fe) continue;
       const g = s.querySelector('.eyes-g');
       if (g) g.setAttribute('transform', `translate(${lx} ${ly})`);
@@ -136,6 +136,21 @@
     RA.applyMascot();
   });
   // Re-evaluate time/state-based moods now and then (cheap: only rebuilds when the expression changes).
+  // Eye colour stays visible on every theme (a dark eye on a dark island is nudged towards the text colour).
+  var inkCache = new Map();
+  function eyeInk(c) {
+    if (!RA.inkFor || !document.getElementById('island')) return c;
+    const k = c + '|' + document.documentElement.style.getPropertyValue('--cover') + '|' + document.body.className.replace(/\b(blk|toasting|osd|expanded)\b/g, '');
+    if (!inkCache.has(k)) { if (inkCache.size > 40) inkCache.clear(); inkCache.set(k, RA.inkFor(c, 3)); }
+    return inkCache.get(k);
+  }
   setInterval(() => RA.applyMascot(), 15000);
+  // Blink every ~4–6 s: a class toggled for 150 ms (two repaints) instead of an endless CSS animation.
+  const b = document.body;
+  (function blink() {
+    const quiet = b.classList.contains('asleep') || b.classList.contains('mode-hidden') || b.classList.contains('mode-fullscreen');
+    if (!quiet && document.querySelector('.rae .bl')) { b.classList.add('blk'); setTimeout(() => b.classList.remove('blk'), 150); }
+    setTimeout(blink, 4000 + Math.random() * 2000);
+  })();
   for (const k of ['agents', 'online', 'idle', 'battery', 'media', 'cpu', 'privacy']) RA.on(k, () => RA.applyMascot && RA.applyMascot());
 })();
